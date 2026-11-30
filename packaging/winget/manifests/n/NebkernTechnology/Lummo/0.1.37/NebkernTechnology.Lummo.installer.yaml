@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+
+PackageIdentifier: NebkernTechnology.Lummo
+PackageVersion: 0.1.37
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+- interactive
+- silent
+UpgradeBehavior: install
+ProductCode: Lummo
+ReleaseDate: 2026-11-25
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/sanjitsingha/lumio/releases/download/v0.1.37/Lummo_0.1.37_x64-setup.exe
+  InstallerSha256: BA8A30A2F5F08E7F210635A7AF5A87190A558CB2DCEEFF7B452411B5E8C39EAC
+ManifestType: installer
+ManifestVersion: 1.10.0

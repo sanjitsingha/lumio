@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+
+PackageIdentifier: NebkernTechnology.Lummo
+PackageVersion: 0.1.37
+PackageLocale: en-US
+Publisher: Nebkern Technology
+PublisherUrl: https://lummo.space
+PublisherSupportUrl: https://github.com/sanjitsingha/lumio/issues
+PrivacyUrl: https://lummo.space/privacy-policy
+Author: Sanjit Singha
+PackageName: Lummo
+PackageUrl: https://lummo.space
+License: MIT
+LicenseUrl: https://github.com/sanjitsingha/lumio/blob/main/LICENSE
+Copyright: Copyright (c) 2026 Nebkern Technology
+ShortDescription: A fast, keyboard-first search for apps, files, settings and system commands.
+Description: |-
+  Lummo brings a fast, keyboard-first search to Windows. Press one shortcut and type: open apps, find files and folders, jump to the right page of Settings, or run a system command, without reaching for the mouse.
+  It answers sums, currency and unit conversions as you type, keeps your clipboard history and recent screenshots one key away, and shows a small Caps Lock badge at your text cursor.
+Moniker: lummo
+Tags:
+- launcher
+- search
+- productivity
+- keyboard
+- shortcuts
+- clipboard
+- caps-lock
+- open-source
+ReleaseNotesUrl: https://github.com/sanjitsingha/lumio/releases/tag/v0.1.37
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0
