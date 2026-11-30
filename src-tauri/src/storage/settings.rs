@@ -25,6 +25,7 @@ pub struct Settings {
     pub caps_lock: CapsLockSettings,
     pub appearance: AppearanceSettings,
     pub notch: NotchSettings,
+    pub ai: AISettings,
     /// Sections this version does not know, written by a newer or a test
     /// build: kept as they are, so going back and forth between versions
     /// loses nothing.
@@ -33,7 +34,7 @@ pub struct Settings {
 }
 
 /// The sections `Settings` reads; any other top-level key is kept in `unknown`.
-const SECTIONS: &[&str] = &["schemaVersion", "general", "spotlight", "shortcuts", "commands", "capsLock", "appearance", "notch"];
+const SECTIONS: &[&str] = &["schemaVersion", "general", "spotlight", "shortcuts", "commands", "capsLock", "appearance", "notch", "ai"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -46,6 +47,7 @@ impl Default for Settings {
             caps_lock: CapsLockSettings::default(),
             appearance: AppearanceSettings::default(),
             notch: NotchSettings::default(),
+            ai: AISettings::default(),
             unknown: serde_json::Map::new(),
         }
     }
@@ -326,6 +328,16 @@ impl Default for NotchSettings {
     }
 }
 
+impl Default for AISettings {
+    fn default() -> Self {
+        Self {
+            provider: String::new(),
+            api_key: String::new(),
+            model: String::new(),
+        }
+    }
+}
+
 impl NotchSettings {
     /// The longest `keep_for` allowed in each unit: 30 days in hours, a year in days.
     pub fn keep_for_max(unit: RetentionUnit) -> u32 {
@@ -343,6 +355,18 @@ impl NotchSettings {
         };
         std::time::Duration::from_secs(hours * 3600)
     }
+}
+
+/// AI provider settings for BYOK (Bring Your Own Key) feature.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AISettings {
+    /// The AI provider to use (openai, anthropic, google, custom).
+    pub provider: String,
+    /// The API key for the selected provider. Encrypted at rest.
+    pub api_key: String,
+    /// The model to use. Leave blank for default.
+    pub model: String,
 }
 
 impl Settings {
@@ -371,6 +395,7 @@ impl Settings {
         settings.caps_lock = section(obj, "capsLock", &mut warnings);
         settings.appearance = section(obj, "appearance", &mut warnings);
         settings.notch = section(obj, "notch", &mut warnings);
+        settings.ai = section(obj, "ai", &mut warnings);
         settings.unknown =
             obj.iter().filter(|(key, _)| !SECTIONS.contains(&key.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
         settings.schema_version = SCHEMA_VERSION;

@@ -292,6 +292,7 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::settings::reset_settings,
+            commands::settings::send_ai_request,
             commands::search::search,
             commands::search::execute_result,
             commands::search::get_recent_items,

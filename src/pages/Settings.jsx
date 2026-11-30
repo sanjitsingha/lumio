@@ -6,6 +6,7 @@ import GeneralPane from "../components/settings/panes/GeneralPane";
 import SpotlightPane from "../components/settings/panes/SpotlightPane";
 import CapsLockPane from "../components/settings/panes/CapsLockPane";
 import ShortcutsPane from "../components/settings/panes/ShortcutsPane";
+import AiPane from "../components/settings/panes/AiPane";
 import NotchPane from "../components/settings/panes/NotchPane";
 import About from "./About";
 import { Toaster } from "../components/common/Toaster";
@@ -40,6 +41,7 @@ export default function SettingsPage() {
     spotlight: <SpotlightPane />,
     capslock: <CapsLockPane />,
     shortcuts: <ShortcutsPane />,
+    ai: <AiPane />,
     notch: <NotchPane />,
     about: <About updates={updates} />,
   }[pane];

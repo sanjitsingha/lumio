@@ -53,6 +53,9 @@ export const api = {
   installUpdate: () => invoke("install_update"),
   openSitePage: (page) => invoke("open_release_page", { page }),
   openReleasePage: () => invoke("open_release_page"),
+
+  // AI
+  sendAIRequest: (request) => invoke("send_ai_request", { request }),
 };
 
 /** Backend errors arrive as `{ code, message }`; anything else is stringified. */

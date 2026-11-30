@@ -375,3 +375,21 @@ export function StatusDot({ tone }) {
   const color = { ok: "bg-success", warn: "bg-warning", error: "bg-danger", off: "bg-tertiary" }[tone] || "bg-tertiary";
   return <span className={cx("inline-block h-[7px] w-[7px] shrink-0 rounded-full", color)} />;
 }
+
+export function Input({ value, onChange, placeholder, type = "text", disabled = false, width = 220, label }) {
+  return (
+    <input
+      type={type}
+      aria-label={label}
+      value={value}
+      disabled={disabled}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      style={{ width }}
+      className={cx(
+        "rounded-[4px] bg-surface px-2.5 py-[4px] text-[12.5px] text-label shadow-control outline-none dark:bg-raised placeholder:text-tertiary",
+        disabled && "opacity-40",
+      )}
+    />
+  );
+}

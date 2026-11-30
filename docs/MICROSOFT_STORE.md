@@ -25,7 +25,7 @@ The package is described by [`src-tauri/msix/AppxManifest.xml`](../src-tauri/msi
    {
      "name": "<Package/Identity/Name>",
      "publisher": "<Package/Identity/Publisher, starts with CN=>",
-     "publisherDisplayName": "<Package/Properties/PublisherDisplayName>"
+     "publisherDisplayName": "<Package/Properties/PublisherDisplayName>"  
    }
    ```
 

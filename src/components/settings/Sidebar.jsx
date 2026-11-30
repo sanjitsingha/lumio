@@ -5,6 +5,7 @@ export const PANES = [
   { id: "spotlight", label: "Spotlight", icon: "/settings-icons/spotlight.svg" },
   { id: "capslock", label: "Caps Indicator", icon: "/settings-icons/capslock.svg" },
   { id: "shortcuts", label: "Shortcut", icon: "/settings-icons/shortcuts.svg" },
+  { id: "ai", label: "AI", icon: "/settings-icons/ai.svg" },
   // only in builds that have the notch (`notchAvailable` from the backend)
   { id: "notch", label: "Notch", icon: "/settings-icons/notch.svg" },
   { id: "about", label: "About", icon: "/settings-icons/about.svg" },
