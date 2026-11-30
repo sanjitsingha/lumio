@@ -384,6 +384,8 @@ export function Input({ value, onChange, placeholder, type = "text", disabled = 
       value={value}
       disabled={disabled}
       placeholder={placeholder}
+      spellCheck={false}
+      autoComplete="off"
       onChange={(e) => onChange(e.target.value)}
       style={{ width }}
       className={cx(

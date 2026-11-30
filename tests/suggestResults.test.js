@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { suggestFromResults, suggestFullName } from "../src/utils/suggestResults";
+import { suggestFromResults, suggestFullName, suggestedAppIcon } from "../src/utils/suggestResults";
 
 const sections = [
   { id: "top", results: [{ kind: "app", title: "Calculator" }] },
@@ -56,5 +56,21 @@ describe("suggestFullName", () => {
   it("needs every word to start a word of the name", () => {
     for (const q of ["shop", "photoshop zzz", "p", "", "  "]) expect(suggestFullName(q, found), q).toBeNull();
     expect(suggestFullName("photoshop", undefined)).toBeNull();
+  });
+});
+
+describe("suggestedAppIcon", () => {
+  const icon = { type: "app", key: "abc" };
+  const found = [
+    { id: "settings", results: [{ kind: "setting", title: "Display", icon: { type: "symbol", name: "monitor" } }] },
+    { id: "apps", results: [{ kind: "app", title: "Google Chrome", icon }] },
+  ];
+  it("finds the icon of the application named, whatever the case", () => {
+    expect(suggestedAppIcon("google chrome", found)).toBe(icon);
+    expect(suggestedAppIcon("  Google Chrome", found)).toBe(icon);
+  });
+  it("gives none for settings, other text or nothing", () => {
+    for (const text of ["Display", "google", "", null]) expect(suggestedAppIcon(text, found), String(text)).toBeNull();
+    expect(suggestedAppIcon("google chrome", undefined)).toBeNull();
   });
 });

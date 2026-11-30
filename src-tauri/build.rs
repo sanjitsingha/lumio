@@ -24,6 +24,14 @@ const COMMANDS: &[&str] = &[
     "copy_clip",
     // spotlight's currency answers
     "get_currency_rates",
+    // AI: the key in Settings, answers in Spotlight
+    "connect_ai",
+    "test_ai",
+    "disconnect_ai",
+    "open_ai_key_page",
+    "ask_ai",
+    "cancel_ai",
+    "open_ai_source",
     // shortcuts
     "get_shortcut_status",
     "begin_shortcut_recording",

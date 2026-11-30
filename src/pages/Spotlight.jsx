@@ -4,22 +4,25 @@ import { CircleAlert, SearchX } from "lucide-react";
 import { SearchBar } from "../components/spotlight/SearchBar";
 import { ResultList } from "../components/spotlight/ResultList";
 import { SpotlightFooter } from "../components/spotlight/SpotlightFooter";
+import { AI_PANEL_HEIGHT, AiPanel } from "../components/spotlight/AiPanel";
 import { QUICK_PANEL_HEIGHT, QuickPanel } from "../components/spotlight/QuickPanel";
 import { useSearch } from "../hooks/useSearch";
 import { useAutoHeight } from "../hooks/useAutoHeight";
 import { useConversionResults } from "../hooks/useConversionResults";
 import { useSettings } from "../hooks/useSettings";
 import { usePlatform } from "../hooks/usePlatform";
+import { useQuickAi } from "../hooks/useQuickAi";
 import { api, errorMessage } from "../services/tauri";
 import { EVENTS, subscribe } from "../services/events";
 import { calculate } from "../utils/calc";
-import { suggestFromResults, suggestFullName } from "../utils/suggestResults";
+import { suggestFromResults, suggestFullName, suggestedAppIcon } from "../utils/suggestResults";
 import { copyText } from "../utils/clipboard";
 import { answerConversion, suggestCurrency } from "../utils/currency";
 import { answerMeasurement, suggestMeasurement } from "../utils/units";
 import { answerTime, loadPlaces, suggestTime } from "../utils/worldTime";
 import { deletePreviousSegment } from "../utils/keys";
-import { expansionFor, flatten, jumpSection, kindLabel, moveSelection, selectItem } from "../utils/navigation";
+import { offersAi } from "../utils/quickAi";
+import { expansionFor, flatten, jumpSection, kindLabel, moveSelection, selectItem, withoutWeb } from "../utils/navigation";
 
 /** Transparent margin around the panel that holds its drop shadow (`SPOTLIGHT_MARGIN` in window_manager.rs). */
 const MARGIN = 36;
@@ -30,6 +33,9 @@ const EASE = [0.2, 0.8, 0.2, 1];
 const RESIZE = { duration: 0.2, ease: EASE };
 /** What the results list gives up for the quick panel; its height cap already spares 29 px (ResultList.jsx). */
 const QUICK_PANEL_RESERVE = QUICK_PANEL_HEIGHT - 29;
+const AI_PANEL_RESERVE = AI_PANEL_HEIGHT - 29;
+/** How far Page Up and Page Down move a long answer. */
+const ANSWER_SCROLL = 180;
 
 export default function SpotlightPage() {
   const settings = useSettings();
@@ -48,6 +54,9 @@ export default function SpotlightPage() {
   const [launchError, setLaunchError] = useState(null);
   // the area below the results, opened with Tab while the search field is empty
   const [quickOpen, setQuickOpen] = useState(false);
+  // the answer below the results, opened with Tab on a search that goes to the web
+  const { answer, ask, close: closeAi } = useQuickAi();
+  const answerRef = useRef(null);
   // the saved exchange rates; conversions never go to the network
   const [rates, setRates] = useState(null);
   const inputRef = useRef(null);
@@ -82,6 +91,7 @@ export default function SpotlightPage() {
       setSelected(0);
       setLaunchError(null);
       setQuickOpen(false);
+      closeAi();
       loadRecent();
       loadRates();
       // the webview receives focus a moment after the window is mapped
@@ -92,6 +102,7 @@ export default function SpotlightPage() {
     // every opening starts with an empty search box
     const offHidden = subscribe(EVENTS.spotlightHidden, () => {
       setRecent([]);
+      closeAi();
       reset();
     });
     return () => {
@@ -99,7 +110,7 @@ export default function SpotlightPage() {
       offHiding();
       offHidden();
     };
-  }, [focusInput, loadRates, loadRecent, reset]);
+  }, [closeAi, focusInput, loadRates, loadRecent, reset]);
 
   // Show previous results while the next ones load, to avoid flicker.
   const shown = response || (query.trim() ? staleResponse : null);
@@ -128,7 +139,8 @@ export default function SpotlightPage() {
     () => (suggested || !query.trim() ? null : suggestFullName(query, shown?.sections)),
     [query, suggested, shown?.sections],
   );
-  const sections = useMemo(() => {
+  const suggestedIcon = useMemo(() => suggestedAppIcon(suggested ?? named, shown?.sections), [suggested, named, shown?.sections]);
+  const allSections = useMemo(() => {
     if (query.trim()) {
       const found = shown?.sections ?? [];
       if (conversion) {
@@ -152,13 +164,16 @@ export default function SpotlightPage() {
     }
     return recent.length ? [{ id: "recent", title: "Recent", results: recent }] : [];
   }, [query, shown, recent, calc, conversion, related]);
+  // Quick AI's answer takes the place of the web search
+  const asking = Boolean(answer);
+  const sections = useMemo(() => (asking ? withoutWeb(allSections) : allSections), [asking, allSections]);
   const items = useMemo(() => flatten(sections, expanded), [sections, expanded]);
 
   // new results start at the first item, showing its actions if it is an app
   useEffect(() => {
     setSelected(0);
     setExpanded(expansionFor(flatten(sections)[0]));
-  }, [shown?.requestId, recent, Boolean(conversion), related]);
+  }, [shown?.requestId, recent, Boolean(conversion), related, asking]);
 
   // keyboard moves expand and collapse app actions; hovering only highlights,
   // so rows never shift under the pointer
@@ -170,7 +185,14 @@ export default function SpotlightPage() {
 
   // an action row runs that action
   const current = items[selected]?.action ?? items[selected]?.result;
-  const noResults = !calc && !conversion && query.trim() && response && response.total === 0 && !loading;
+  const noResults = !asking && !calc && !conversion && query.trim() && response && response.total === 0 && !loading;
+
+  const aiCount = settings?.ai?.connections?.length ?? 0;
+  // Tab asks Quick AI where Enter would search the web
+  const aiOffered =
+    aiCount > 0 &&
+    (Boolean(answer) || offersAi(query, { top: items[0]?.result, answered: Boolean(calc || conversion), noResults }));
+  const toggleAi = () => (answer ? closeAi() : ask(query.trim()));
 
   const open = useCallback(
     async (result, mode) => {
@@ -211,9 +233,17 @@ export default function SpotlightPage() {
         break;
       case "Tab":
         e.preventDefault();
-        // while searching, Tab keeps moving between the result sections
+        // while searching, Tab keeps moving between the result sections, unless it asks Quick AI
         if (hasQuickFiles && !query.trim() && !e.shiftKey) setQuickOpen((isOpen) => !isOpen);
+        else if (aiOffered && !e.shiftKey) toggleAi();
         else select(jumpSection(items, selected, e.shiftKey ? -1 : 1));
+        break;
+      case "PageDown":
+      case "PageUp":
+        if (answer) {
+          e.preventDefault();
+          answerRef.current?.scrollBy({ top: e.key === "PageDown" ? ANSWER_SCROLL : -ANSWER_SCROLL, behavior: "smooth" });
+        }
         break;
       case "Enter":
         e.preventDefault();
@@ -221,7 +251,8 @@ export default function SpotlightPage() {
         break;
       case "Escape":
         e.preventDefault();
-        if (quickOpen) setQuickOpen(false);
+        if (answer) closeAi();
+        else if (quickOpen) setQuickOpen(false);
         else api.hideSpotlight();
         break;
       case "ArrowRight":
@@ -231,6 +262,7 @@ export default function SpotlightPage() {
         const atEnd = input.selectionStart === query.length && input.selectionEnd === query.length;
         if (accepted && atEnd) {
           e.preventDefault();
+          closeAi();
           setQuery(accepted);
         }
         break;
@@ -239,6 +271,7 @@ export default function SpotlightPage() {
         if ((e.ctrlKey || e.altKey) && input.selectionStart === input.selectionEnd) {
           e.preventDefault();
           const next = deletePreviousSegment(query, input.selectionStart ?? query.length);
+          closeAi();
           setQuery(next.value);
           requestAnimationFrame(() => input.setSelectionRange(next.caret, next.caret));
         }
@@ -252,6 +285,11 @@ export default function SpotlightPage() {
   const hasBody = Boolean(hasList || noResults || error || launchError);
   // what the selected result is, at the right of the search field while searching
   const kind = query.trim() ? kindLabel(items[selected]) : null;
+  // what Tab opens below, at the right of the search field; Esc closes the answer again
+  let tab = null;
+  if (asking) tab = { cap: "Esc", label: "to close", open: true, onToggle: closeAi };
+  else if (aiOffered) tab = { label: "Quick AI", open: false, onToggle: toggleAi };
+  else if (hasQuickFiles && !query.trim()) tab = { label: "Quick files", open: quickOpen, onToggle: () => setQuickOpen((isOpen) => !isOpen) };
   return (
     <div
       className="flex h-full w-full items-start justify-center"
@@ -282,15 +320,17 @@ export default function SpotlightPage() {
               onChange={(v) => {
                 setQuery(v);
                 setLaunchError(null);
+                // the answer belongs to what was typed
+                closeAi();
                 if (v.trim()) setQuickOpen(false);
               }}
               onKeyDown={onKeyDown}
               loading={loading}
               suggestion={suggested}
               name={named}
+              icon={suggestedIcon}
               kind={kind}
-              quickOpen={quickOpen}
-              onToggleQuick={hasQuickFiles ? () => setQuickOpen((isOpen) => !isOpen) : undefined}
+              tab={tab}
             />
             <AnimatePresence initial={false}>
               {hasBody && (
@@ -309,7 +349,7 @@ export default function SpotlightPage() {
                       selected={selected}
                       onSelect={setSelected}
                       onOpen={open}
-                      reserve={quickOpen ? QUICK_PANEL_RESERVE : 0}
+                      reserve={answer ? AI_PANEL_RESERVE : quickOpen ? QUICK_PANEL_RESERVE : 0}
                     />
                   )}
                   {noResults && (
@@ -332,6 +372,9 @@ export default function SpotlightPage() {
                   )}
                 </motion.div>
               )}
+            </AnimatePresence>
+            <AnimatePresence initial={false}>
+              {answer && <AiPanel key="ai" ref={answerRef} answer={answer} onRetry={() => ask(answer.question)} />}
             </AnimatePresence>
             <AnimatePresence initial={false}>{quickOpen && <QuickPanel key="quick" onError={setLaunchError} />}</AnimatePresence>
           </div>

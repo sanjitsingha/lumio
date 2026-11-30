@@ -1,6 +1,7 @@
 //! Lummo: a keyboard-first productivity utility (Spotlight-style search and a
 //! cursor-anchored Caps Lock indicator) for Linux and Windows.
 
+mod ai;
 mod analytics;
 mod app_state;
 mod capslock;
@@ -292,7 +293,6 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::settings::reset_settings,
-            commands::settings::send_ai_request,
             commands::search::search,
             commands::search::execute_result,
             commands::search::get_recent_items,
@@ -308,6 +308,13 @@ pub fn run() {
             commands::screenshots::get_clips,
             commands::screenshots::copy_clip,
             commands::currency::get_currency_rates,
+            commands::ai::connect_ai,
+            commands::ai::test_ai,
+            commands::ai::disconnect_ai,
+            commands::ai::open_ai_key_page,
+            commands::ai::ask_ai,
+            commands::ai::cancel_ai,
+            commands::ai::open_ai_source,
             commands::shortcuts::get_shortcut_status,
             commands::shortcuts::begin_shortcut_recording,
             commands::shortcuts::end_shortcut_recording,

@@ -21,6 +21,9 @@
     "allow-get-clips",
     "allow-copy-clip",
     "allow-get-currency-rates",
+    "allow-ask-ai",
+    "allow-cancel-ai",
+    "allow-open-ai-source",
     "allow-get-platform-info",
     "allow-get-system-appearance"
   ]

@@ -1,6 +1,6 @@
 // Typed-by-convention wrappers around backend commands. Command names and
 // argument keys mirror `src-tauri/src/commands/*` (snake_case -> camelCase).
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export const api = {
   // settings
@@ -55,7 +55,21 @@ export const api = {
   openReleasePage: () => invoke("open_release_page"),
 
   // AI
-  sendAIRequest: (request) => invoke("send_ai_request", { request }),
+  connectAi: (provider, key) => invoke("connect_ai", { provider, key }),
+  testAi: (provider) => invoke("test_ai", { provider }),
+  disconnectAi: (provider) => invoke("disconnect_ai", { provider }),
+  openAiKeyPage: (provider) => invoke("open_ai_key_page", { provider }),
+  /**
+   * `onEvent` hears `{ type: "searching" }`, `{ type: "source", source }`, `{ type: "text", text }`, then
+   * `{ type: "done" }` or `{ type: "error", message }`; a source may also come last.
+   */
+  askAi: (question, onEvent) => {
+    const channel = new Channel();
+    channel.onmessage = onEvent;
+    return invoke("ask_ai", { question, onEvent: channel });
+  },
+  cancelAi: () => invoke("cancel_ai"),
+  openAiSource: (url) => invoke("open_ai_source", { url }),
 };
 
 /** Backend errors arrive as `{ code, message }`; anything else is stringified. */

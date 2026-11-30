@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-connect-ai"
+description = "Enables the connect_ai command without any pre-configured scope."
+commands.allow = ["connect_ai"]
+
+[[permission]]
+identifier = "deny-connect-ai"
+description = "Denies the connect_ai command without any pre-configured scope."
+commands.deny = ["connect_ai"]

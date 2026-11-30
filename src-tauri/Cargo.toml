@@ -37,10 +37,14 @@ tiny-skia = { version = "0.11", default-features = false, features = ["std", "si
 uuid = { version = "1", features = ["v4"] }
 time = { version = "0.3", features = ["formatting"] }
 sys-locale = "0.3"
+# data: URLs for pictures (already in the tree via other crates)
+base64 = "0.21"
+# racing AI providers (the runtime is Tauri's)
+tokio = { version = "1", default-features = false, features = ["rt", "sync", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# the daily exchange rates and usage statistics (rustls like the updater)
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "system-proxy"] }
+# the daily exchange rates, usage statistics and Quick AI (rustls like the updater)
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "query", "system-proxy"] }
 tauri-plugin-updater = "2"
 gtk = "0.18"
 x11rb = { version = "0.13", features = ["xkb", "shape"] }
@@ -49,12 +53,10 @@ cairo-rs = { version = "0.18", features = ["png"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # the daily exchange rates and usage statistics, over Schannel like the updater
-reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "system-proxy"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "query", "system-proxy"] }
 # Schannel (Windows' own TLS and certificate store) instead of rustls/ring
 tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy", "zip"] }
 png = "0.17"
-# data: URLs for the notch's clipboard thumbnails (already in the tree via other crates)
-base64 = "0.21"
 windows = { version = "0.62", features = [
   # Open at login from the Microsoft Store package (StartupTask)
   "ApplicationModel",
@@ -68,6 +70,8 @@ windows = { version = "0.62", features = [
   "Win32_Media_Audio",
   "Win32_Media_Audio_Endpoints",
   "Win32_Security",
+  # the AI key, in Credential Manager
+  "Win32_Security_Credentials",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_DataExchange",

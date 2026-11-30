@@ -19,7 +19,8 @@ use self::windows as imp;
 compile_error!("Lummo supports Linux and Windows only.");
 
 pub use imp::{
-    appearance, apps, autostart, browser, capslock, caret, cursor, ime, launch, overlay, quick_actions, system_settings,
+    appearance, apps, autostart, browser, capslock, caret, cursor, ime, launch, overlay, quick_actions,
+    secrets, system_settings,
 };
 
 /// A web browser that can open links (Settings → Spotlight → Browser for web searches).

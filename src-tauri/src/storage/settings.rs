@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::json_store;
 use super::migrate::{self, MigrationOutcome};
+use crate::ai::AiProvider;
 use crate::search::fuzzy::fold;
 use crate::shortcuts::accelerator::Accelerator;
 use crate::shortcuts::actions::{self, ShortcutAction, SlotInfo, SLOTS};
@@ -25,7 +26,7 @@ pub struct Settings {
     pub caps_lock: CapsLockSettings,
     pub appearance: AppearanceSettings,
     pub notch: NotchSettings,
-    pub ai: AISettings,
+    pub ai: AiSettings,
     /// Sections this version does not know, written by a newer or a test
     /// build: kept as they are, so going back and forth between versions
     /// loses nothing.
@@ -47,7 +48,7 @@ impl Default for Settings {
             caps_lock: CapsLockSettings::default(),
             appearance: AppearanceSettings::default(),
             notch: NotchSettings::default(),
-            ai: AISettings::default(),
+            ai: AiSettings::default(),
             unknown: serde_json::Map::new(),
         }
     }
@@ -328,16 +329,6 @@ impl Default for NotchSettings {
     }
 }
 
-impl Default for AISettings {
-    fn default() -> Self {
-        Self {
-            provider: String::new(),
-            api_key: String::new(),
-            model: String::new(),
-        }
-    }
-}
-
 impl NotchSettings {
     /// The longest `keep_for` allowed in each unit: 30 days in hours, a year in days.
     pub fn keep_for_max(unit: RetentionUnit) -> u32 {
@@ -357,16 +348,59 @@ impl NotchSettings {
     }
 }
 
-/// AI provider settings for BYOK (Bring Your Own Key) feature.
+/// How many AI providers can work together.
+pub const MAX_AI_CONNECTIONS: usize = 4;
+
+/// The AI connections (Settings → AI), one per provider. Their keys are not
+/// here: the system's password store keeps them (`ai.rs`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct AISettings {
-    /// The AI provider to use (openai, anthropic, google, custom).
-    pub provider: String,
-    /// The API key for the selected provider. Encrypted at rest.
-    pub api_key: String,
-    /// The model to use. Leave blank for default.
+#[serde(from = "Value", rename_all = "camelCase")]
+pub struct AiSettings {
+    pub connections: Vec<AiConnection>,
+    /// Pictures and facts from Wikipedia with an answer.
+    pub wikipedia: bool,
+    /// Questions about what is new are searched on the web (by Groq).
+    pub web_search: bool,
+}
+
+impl Default for AiSettings {
+    fn default() -> Self {
+        Self { connections: Vec::new(), wikipedia: true, web_search: true }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiConnection {
+    pub provider: AiProvider,
+    /// The model that answered the test.
     pub model: String,
+    /// The one for hard questions; the same where there is no other.
+    pub strong_model: String,
+}
+
+/// Connections this version cannot use are left out.
+impl From<Value> for AiSettings {
+    fn from(value: Value) -> Self {
+        let mut connections: Vec<AiConnection> = match value.get("connections").and_then(Value::as_array) {
+            Some(list) => list.iter().filter_map(|c| serde_json::from_value(c.clone()).ok()).collect(),
+            // a build with one connection
+            None => {
+                let model = value["model"].as_str().unwrap_or_default();
+                serde_json::from_value(value["provider"].clone())
+                    .ok()
+                    .filter(|_| !model.is_empty())
+                    .map(|provider| AiConnection { provider, model: model.into(), strong_model: model.into() })
+                    .into_iter()
+                    .collect()
+            }
+        };
+        let mut seen = HashSet::new();
+        connections.retain(|c| seen.insert(c.provider));
+        connections.truncate(MAX_AI_CONNECTIONS);
+        let on = |key: &str| value.get(key).and_then(Value::as_bool).unwrap_or(true);
+        Self { wikipedia: on("wikipedia"), web_search: on("webSearch"), connections }
+    }
 }
 
 impl Settings {
@@ -656,6 +690,31 @@ fn merge_json(target: &mut Value, patch: &Value) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn an_ai_key_is_never_kept_in_the_settings() {
+        // a test build wrote the key here, and a provider that is no longer offered
+        let old = serde_json::json!({ "ai": { "provider": "openai", "apiKey": "sk-secret", "model": "gpt" } });
+        let (settings, warnings) = Settings::from_value_lenient(&old);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(settings.ai, AiSettings::default());
+        assert!(!serde_json::to_string(&settings).unwrap().contains("sk-secret"));
+    }
+
+    #[test]
+    fn ai_connections_are_one_per_provider_and_at_most_four() {
+        let one = Settings::from_value_lenient(&serde_json::json!({ "ai": { "provider": "groq", "model": "m" } })).0;
+        assert_eq!(one.ai.connections, [AiConnection { provider: AiProvider::Groq, model: "m".into(), strong_model: "m".into() }]);
+        let c = |provider: &str| serde_json::json!({ "provider": provider, "model": "a", "strongModel": "b" });
+        let patch = serde_json::json!({ "ai": { "connections": [c("gemini"), c("nope"), c("gemini"), c("cohere"), 5] } });
+        let next = apply_patch(&one, &patch).unwrap();
+        let providers: Vec<_> = next.ai.connections.iter().map(|c| c.provider).collect();
+        assert_eq!(providers, [AiProvider::Gemini, AiProvider::Cohere]);
+        let off = apply_patch(&next, &serde_json::json!({ "ai": { "wikipedia": false } })).unwrap();
+        assert!(!off.ai.wikipedia && off.ai.web_search && off.ai.connections == next.ai.connections);
+        let saved = serde_json::to_value(&off).unwrap();
+        assert_eq!(Settings::from_value_lenient(&saved).0.ai, off.ai);
+    }
 
     #[test]
     fn defaults_round_trip_through_json() {

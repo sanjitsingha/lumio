@@ -1,6 +1,7 @@
 //! Frontend-callable commands. Each window may only call the commands its
 //! capability file grants (see `capabilities/`).
 
+pub mod ai;
 pub mod capslock;
 pub mod currency;
 pub mod screenshots;

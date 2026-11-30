@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-test-ai"
+description = "Enables the test_ai command without any pre-configured scope."
+commands.allow = ["test_ai"]
+
+[[permission]]
+identifier = "deny-test-ai"
+description = "Denies the test_ai command without any pre-configured scope."
+commands.deny = ["test_ai"]

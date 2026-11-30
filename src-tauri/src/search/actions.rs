@@ -341,12 +341,17 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn window_lists_every_way_to_place_the_window() {
+        // wherever the test runs, as on a desktop that has all of them
+        let provider = provider(Vec::new());
+        for action in platform::quick_actions::system_commands() {
+            provider.available.write().unwrap().insert(action.id, platform::quick_actions::app(action.id));
+        }
         let search = |raw: &str, search_windows: bool| {
             let query = super::super::fuzzy::Query::new(raw);
             let settings = SpotlightSettings { search_windows, ..SpotlightSettings::default() };
             let ctx = SearchContext { raw, query: &query, settings: &settings, limit: 24 };
             let mut out = Vec::new();
-            provider(Vec::new()).search(&ctx, &mut out);
+            provider.search(&ctx, &mut out);
             out.into_iter().map(|r| r.id).collect::<Vec<_>>()
         };
         let all = search("window", true);

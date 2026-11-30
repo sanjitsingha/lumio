@@ -50,3 +50,14 @@ export function suggestFullName(query, sections) {
   }
   return null;
 }
+
+/** The icon of the application a suggestion names in full, so that it can be shown with it; `null` for anything else. */
+export function suggestedAppIcon(suggestion, sections) {
+  const name = suggestion?.trim().toLowerCase();
+  if (!name) return null;
+  for (const section of sections ?? []) {
+    const app = section.results.find((result) => result.kind === "app" && result.title.toLowerCase() === name);
+    if (app) return app.icon ?? null;
+  }
+  return null;
+}

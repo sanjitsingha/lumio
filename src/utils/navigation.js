@@ -18,6 +18,13 @@ export function flatten(sections, expandedId = null) {
   return items;
 }
 
+/** The sections without the web search, and without a section that held nothing else. */
+export function withoutWeb(sections) {
+  return sections
+    .map((section) => ({ ...section, results: section.results.filter((result) => result.kind !== "web") }))
+    .filter((section) => section.results.length > 0);
+}
+
 /** What each kind of result is called ("Application" for Google Chrome). */
 export const KIND_LABELS = {
   app: "Application",
