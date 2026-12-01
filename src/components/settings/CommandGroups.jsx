@@ -68,7 +68,7 @@ function CommandSearch({ value, onChange, onFocus, categories, category, onCateg
             // the shorter list starts at its first row
             input.current?.closest(".scroll-area")?.scrollTo({ top: 0 });
           }}
-          buttonClassName="h-[28px] w-[176px] justify-between rounded-[5px] bg-fill px-2.5"
+          buttonClassName="h-[28px] w-[176px] justify-between rounded-[5px] px-2.5 hover:bg-fill"
         />
       )}
     </div>

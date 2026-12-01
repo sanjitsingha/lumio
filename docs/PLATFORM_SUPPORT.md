@@ -9,7 +9,7 @@ Verified on elementary OS 8 (Ubuntu 24.04 base), Pantheon, Gala, Wayland, WebKit
 | Feature | Status | Notes |
 |---|---|---|
 | Spotlight window | ✅ | Opens, receives keyboard focus (Gala's input timestamp is used to satisfy focus-stealing prevention), closes on Esc or on blur. Gala centres new windows. The window has a fixed size and its input region is limited to the panel, so the empty area is click-through. |
-| Global shortcuts | ✅ | Via Gala's `GrabAccelerator` D-Bus API. **Alt+Space is reserved** by Gala's window menu; Lummo reports this and **Ctrl+Space** works by default. |
+| Global shortcuts | ✅ | Via Gala's `GrabAccelerator` D-Bus API. **Alt+Space is reserved** by Gala's window menu; Lummo reports this. The default, **Super** on its own, is not a grab: Gala runs the command in its `overlay-action` setting, and Lummo puts its own there (`lummo --super`) while it runs. Not yet tried on a real session. |
 | App search and launch | ✅ | XDG desktop entries, Flatpak exports, icons from the elementary icon theme; launched through GIO. |
 | Web search | 🟡 | Browsers are the apps registered for `https` links (`g_app_info_get_all_for_type`); the search opens with `g_app_info_launch_uris`. |
 | App actions | 🟡 | The selected app's `[Desktop Action]` groups (*New Window*, *New Private Window*…) are listed below it and run through GIO (`g_desktop_app_info_launch_action`). |
@@ -36,7 +36,7 @@ Verified on elementary OS 8 (Ubuntu 24.04 base), Pantheon, Gala, Wayland, WebKit
 
 | Feature | Status | Notes |
 |---|---|---|
-| Spotlight, apps, files, actions | 🟡 | Same code as Wayland. The window is positioned at about 22% from the top of the active monitor. |
+| Spotlight, apps, files, actions | 🟡 | Same code as Wayland. The window is positioned at about 12% from the top of the active monitor. |
 | Global shortcuts | 🟡 | Gala backend (as on Wayland); `XGrabKey` through the Tauri plugin as fallback. |
 | Caps Lock detection | 🟡 | XKB `StateNotify` events (no polling). |
 | Caps Lock indicator at the text cursor | 🟡 | AT-SPI caret extents, which are screen coordinates on X11 (no Gala lookup needed). |
@@ -44,7 +44,7 @@ Verified on elementary OS 8 (Ubuntu 24.04 base), Pantheon, Gala, Wayland, WebKit
 
 ## Other Linux desktops
 
-- **GNOME/KDE on X11:** global shortcuts via `XGrabKey`. The indicator and search work as on X11 above.
+- **GNOME/KDE on X11:** global shortcuts via `XGrabKey`; these desktops keep Super on its own, so the default is Ctrl+Space. The indicator and search work as on X11 above.
 - **GNOME/KDE on Wayland:** GNOME Shell does not let ordinary apps use `GrabAccelerator`, so global shortcuts are unavailable. Bind a custom system shortcut to `lummo --toggle`. The Caps Lock indicator works through XWayland if it is running.
 
 ## Windows 10 / 11
@@ -53,7 +53,7 @@ Verified on elementary OS 8 (Ubuntu 24.04 base), Pantheon, Gala, Wayland, WebKit
 
 | Feature | Status | Implementation |
 |---|---|---|
-| Global shortcuts | 🟡 | `RegisterHotKey` (Tauri plugin). Conflicts are reported when Windows refuses a combination. |
+| Global shortcuts | 🟡 | `RegisterHotKey` (Tauri plugin). Conflicts are reported when Windows refuses a combination. The default, the Windows key on its own, cannot be registered: a `WH_KEYBOARD_LL` hook notices it and keeps Start closed (`win_key.rs`). |
 | Spotlight window | 🟡 | Transparent undecorated window, positioned on the monitor with the pointer, resized to its content. |
 | App search | 🟡 | `shell:AppsFolder` enumeration (classic and Store apps) with `IShellItemImageFactory` icons; launch via `ShellExecuteW("shell:AppsFolder\\<AUMID>")`. |
 | Web search | 🟡 | Browsers come from `Clients\StartMenuInternet` (as in Default Apps); the chosen one is started with the search link, otherwise `ShellExecuteW` opens the default browser. |
@@ -68,7 +68,7 @@ Verified on elementary OS 8 (Ubuntu 24.04 base), Pantheon, Gala, Wayland, WebKit
 | Tray | 🟡 | Standard notification-area icon and menu. |
 | Theme/accent | 🟡 | `AppsUseLightTheme` and `DwmGetColorizationColor`. |
 
-**Permissions:** none beyond a normal user account. Some antivirus products flag low-level keyboard hooks. Lummo's hook only looks for the Caps Lock key and does not record keystrokes.
+**Permissions:** none beyond a normal user account. Some antivirus products flag low-level keyboard hooks. Lummo's hooks only look for the Caps Lock key and for the Windows key pressed on its own, and do not record keystrokes.
 
 ## Known limitations
 

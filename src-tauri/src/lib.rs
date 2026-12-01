@@ -92,9 +92,11 @@ fn choose_shortcut_backend(app: &AppHandle, plugin_map: PluginShortcutMap, plugi
             }
         }
     }
-    let _ = &sink;
     if plugin_loaded {
-        return (Some(Arc::new(PluginBackend::new(app.clone(), plugin_map))), None);
+        let plugin = PluginBackend::new(app.clone(), plugin_map);
+        #[cfg(windows)]
+        let plugin = shortcuts::windows_backend::WindowsBackend::new(app.clone(), plugin, sink);
+        return (Some(Arc::new(plugin)), None);
     }
     (
         None,
@@ -109,6 +111,16 @@ fn choose_shortcut_backend(app: &AppHandle, plugin_map: PluginShortcutMap, plugi
 fn handle_launch(app: &AppHandle, launch: cli::Launch, secondary: bool) {
     match launch {
         cli::Launch::Toggle => window_manager::toggle_spotlight(app, None),
+        cli::Launch::Super => {
+            #[cfg(target_os = "linux")]
+            let pressed_at = {
+                platform::linux::gala::note_shortcut_pressed();
+                Some(platform::linux::super_key::pressed_at())
+            };
+            #[cfg(not(target_os = "linux"))]
+            let pressed_at = None;
+            run_shortcut_action(app, Accelerator::SUPER, pressed_at);
+        }
         cli::Launch::Settings => window_manager::open_settings(app, None),
         cli::Launch::Quit => app.exit(0),
         cli::Launch::Dev => {}
@@ -243,6 +255,9 @@ pub fn run() {
         .build();
 
     let mut builder = tauri::Builder::default()
+        // raw keyboard input is not used, and while a window of Lummo's had the focus
+        // Windows would not call its keyboard hooks (Windows key, Caps Lock) with it on
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             #[cfg(feature = "dev-snapshot")]
             if dev::handle(app, &argv) {

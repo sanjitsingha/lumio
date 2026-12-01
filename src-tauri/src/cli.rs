@@ -9,6 +9,8 @@ pub enum Launch {
     Autostart,
     /// Show or hide Spotlight.
     Toggle,
+    /// Super was pressed on its own (`--super`): elementary OS runs this (`platform/linux/super_key.rs`).
+    Super,
     Settings,
     Quit,
     /// Developer harness command (`--dev-*`); only meaningful for a running instance.
@@ -30,7 +32,7 @@ impl Launch {
     pub fn as_str(self) -> &'static str {
         match self {
             Launch::Autostart => "autostart",
-            Launch::Toggle => "toggle",
+            Launch::Toggle | Launch::Super => "toggle",
             Launch::Settings => "settings",
             Launch::Quit => "quit",
             Launch::Dev => "dev",
@@ -50,6 +52,8 @@ pub fn parse<S: AsRef<str>>(args: &[S]) -> Launch {
         Launch::Quit
     } else if flags.iter().any(|f| *f == "--toggle" || *f == "--spotlight") {
         Launch::Toggle
+    } else if flags.contains(&"--super") {
+        Launch::Super
     } else if flags.contains(&"--settings") {
         Launch::Settings
     } else if flags.contains(&"--autostart") || flags.contains(&"--minimized") {
@@ -78,6 +82,7 @@ mod tests {
         assert_eq!(parse(&["lummo"]), Launch::Manual);
         assert_eq!(parse(&["lummo", "--toggle"]), Launch::Toggle);
         assert_eq!(parse(&["lummo", "--spotlight"]), Launch::Toggle);
+        assert_eq!(parse(&["lummo", "--super"]), Launch::Super);
         assert_eq!(parse(&["lummo", "--autostart"]), Launch::Autostart);
         assert_eq!(parse(&["lummo", "--settings"]), Launch::Settings);
         assert_eq!(parse(&["lummo", "--toggle", "--quit"]), Launch::Quit, "quit wins");

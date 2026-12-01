@@ -29,7 +29,7 @@ export function ResultList({ sections, items, selected, onSelect, onOpen, reserv
     else if (rowBox.bottom > listBox.bottom) list.scrollTop += rowBox.bottom - listBox.bottom;
   }, [selected]);
 
-  // The cap uses the window's largest height, 632/752 of its fixed width (see
+  // The cap uses the window's largest height, 632/872 of its fixed width (see
   // window_manager.rs), not 100vh: on Windows the window is sized to this
   // content, so a 100vh cap would shrink along with it. 198 px = 2 × 36 margin
   // + 2 × 8 panel padding + search bar, footer and borders (81) + 29 spare.
@@ -44,7 +44,7 @@ export function ResultList({ sections, items, selected, onSelect, onOpen, reserv
       ref={listRef}
       role="listbox"
       aria-label="Results"
-      style={{ maxHeight: `min(${436 - reserve}px, calc(100vw * 632 / 752 - ${198 + reserve}px))` }}
+      style={{ maxHeight: `min(${436 - reserve}px, calc(100vw * 632 / 872 - ${198 + reserve}px))` }}
       className="scroll-hidden pb-2"
     >
       {groups.map(({ sectionIndex, rows }) => {

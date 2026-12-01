@@ -39,7 +39,7 @@ pub fn quote_exec_arg(arg: &str) -> String {
     quoted
 }
 
-fn executable() -> Result<String, String> {
+pub(super) fn executable() -> Result<String, String> {
     // inside an AppImage the stable path is the image itself
     if let Some(appimage) = std::env::var_os("APPIMAGE") {
         return Ok(appimage.to_string_lossy().into_owned());

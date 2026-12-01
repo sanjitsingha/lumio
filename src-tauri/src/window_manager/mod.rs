@@ -16,8 +16,9 @@ use crate::storage::settings::AppearanceMode;
 pub const SPOTLIGHT: &str = "spotlight";
 pub const SETTINGS: &str = "settings";
 
-/// Logical width of the Spotlight window: 680 px panel + transparent margin for its shadow.
-pub const SPOTLIGHT_WIDTH: f64 = 752.0;
+/// Logical width of the Spotlight window: 800 px panel + transparent margin for its shadow.
+/// The results list's height cap in `ResultList.jsx` uses it too.
+pub const SPOTLIGHT_WIDTH: f64 = 872.0;
 /// Transparent margin around the panel in CSS pixels (`MARGIN` in `pages/Spotlight.jsx`);
 /// the panel's shadow (`--lm-shadow`) must fade out within it.
 const SPOTLIGHT_MARGIN: f64 = 36.0;
@@ -210,7 +211,7 @@ fn apply_input_region(app: &AppHandle, window: &WebviewWindow) {
     });
 }
 
-/// Horizontally centered, with the search field a little above the middle
+/// Horizontally centered, with the search field well above the middle
 /// (results grow downward) on the monitor that has the pointer.
 fn center_on_active_monitor(app: &AppHandle, window: &WebviewWindow) {
     let monitor = app
@@ -224,7 +225,7 @@ fn center_on_active_monitor(app: &AppHandle, window: &WebviewWindow) {
     let area = monitor.work_area();
     let width = (SPOTLIGHT_WIDTH * scale).round() as i32;
     let x = area.position.x + (area.size.width as i32 - width) / 2;
-    let y = area.position.y + (area.size.height as f64 * 0.22).round() as i32;
+    let y = area.position.y + (area.size.height as f64 * 0.12).round() as i32;
     if let Err(e) = window.set_position(PhysicalPosition::new(x, y)) {
         log::warn!("could not position Spotlight: {e}");
     }

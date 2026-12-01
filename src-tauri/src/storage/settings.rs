@@ -804,8 +804,10 @@ mod tests {
         assert_eq!(value["schemaVersion"], SCHEMA_VERSION);
         assert_eq!(value["capsLock"]["position"], "near");
         assert_eq!(value["capsLock"]["cornerRadius"], 27);
-        let shortcut = if cfg!(windows) { "Alt+Space" } else { "Ctrl+Space" };
-        assert_eq!(value["shortcuts"]["bindings"]["spotlight.toggle"], shortcut);
+        assert_eq!(value["shortcuts"]["bindings"]["spotlight.toggle"], SLOTS[0].default.unwrap());
+        if cfg!(windows) {
+            assert_eq!(SLOTS[0].default, Some("Super"));
+        }
         assert_eq!(value["shortcuts"]["bindings"].as_object().unwrap().len(), 1);
     }
 

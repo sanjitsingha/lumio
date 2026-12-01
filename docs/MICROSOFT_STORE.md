@@ -68,9 +68,9 @@ Certification usually takes 1 to 3 business days.
 
 The package declares two restricted capabilities. Partner Center asks why when you upload it; paste this in the box it shows, and again in **Notes for certification**:
 
-> **runFullTrust**: Lummo is a desktop app (Tauri/Win32). It registers global keyboard shortcuts, shows a search window over other apps, indexes the user's files, opens apps and files the user picks, and reads the text cursor position (UI Automation) to show a Caps Lock indicator next to it.
+> **runFullTrust**: Lummo is a desktop app (Tauri/Win32). It registers global keyboard shortcuts (by default the Windows key on its own opens Lummo instead of Start; the user can choose another in Settings, and Start's button and Ctrl+Esc still open Start), shows a search window over other apps, indexes the user's files, opens apps and files the user picks, and reads the text cursor position (UI Automation) to show a Caps Lock indicator next to it.
 >
-> **unvirtualizedResources**: Lummo's system commands change Windows settings on request, as the Settings app does: light or dark mode, taskbar alignment and auto-hide, File Explorer's hidden files and file extensions, and app access to the camera and microphone. These settings live in the user's registry (HKEY_CURRENT_USER). With registry virtualization, the writes would go to a private copy and do nothing. Lummo only changes a setting when the user runs that command, and the commands that could lose work ask first. To test: open Lummo with Ctrl+Space (or Alt+Space) and type "toggle dark mode", then press Enter; Windows switches between light and dark.
+> **unvirtualizedResources**: Lummo's system commands change Windows settings on request, as the Settings app does: light or dark mode, taskbar alignment and auto-hide, File Explorer's hidden files and file extensions, and app access to the camera and microphone. These settings live in the user's registry (HKEY_CURRENT_USER). With registry virtualization, the writes would go to a private copy and do nothing. Lummo only changes a setting when the user runs that command, and the commands that could lose work ask first. To test: open Lummo with the Windows key (Alt+Space up to version 0.1.37) and type "toggle dark mode", then press Enter; Windows switches between light and dark.
 
 ### Screenshots
 

@@ -39,7 +39,7 @@ npm install
 npm run tauri dev        # starts Lummo with hot reload; Settings opens
 ```
 
-Press **Ctrl+Space** to open Spotlight (**Alt+Space** on Windows); change it in Settings → Spotlight.
+Press the **Windows key** (**Super** on elementary OS) to open Spotlight, or **Ctrl+Space** on other Linux desktops; change it in Settings → Spotlight. Win+E, Win+L and the like work as before, and Start still opens with its button or Ctrl+Esc.
 
 > **Running inside the VS Code Flatpak?** Use the elementary **Terminal** app instead; the VS Code sandbox does not contain WebKitGTK.
 
@@ -74,6 +74,8 @@ The clipboard history never leaves your device either: it is saved in Lummo's da
 ## Credits
 
 The world clock's places (every country, state and city of 15,000 people or more, with its time zone) come from [GeoNames](https://www.geonames.org), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `scripts/build-places.py` rebuilds `src/data/places.json` from their files. The times themselves are computed on your computer; nothing goes to the network.
+
+The app's font is [Inter](https://fonts.google.com/specimen/Inter), copyright 2016 The Inter Project Authors, licensed [SIL OFL 1.1](https://openfontlicense.org). Google Fonts' files are bundled with the app (from `@fontsource-variable/inter`); nothing is loaded from Google.
 
 ## Tests
 

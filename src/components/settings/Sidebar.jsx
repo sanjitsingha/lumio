@@ -32,12 +32,7 @@ export function Sidebar({ active, onSelect, panes = PANES }) {
                   selected ? "bg-fill-strong text-label" : "text-label hover:bg-fill",
                 )}
               >
-                <PaneIcon
-                  icon={pane.icon}
-                  size={26}
-                  // the ring follows the tile's corners (rx 14 of 81 in the icons)
-                  className={cx("grayscale", selected && "rounded-[4.5px] ring-1 ring-white/35")}
-                />
+                <PaneIcon icon={pane.icon} size={26} className="grayscale" />
                 <span className="truncate">{pane.label}</span>
               </button>
             </li>

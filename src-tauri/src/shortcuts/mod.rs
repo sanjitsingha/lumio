@@ -7,6 +7,8 @@ pub mod backend;
 #[cfg(target_os = "linux")]
 pub mod gala_backend;
 pub mod plugin_backend;
+#[cfg(windows)]
+pub mod windows_backend;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, RwLock};
@@ -154,6 +156,7 @@ impl ShortcutManager {
             state.errors.remove(slot.id);
             state.suspended = false;
         }
+        self.recording(false);
         self.sync_locked();
         Ok(new_accel.map(|a| a.to_string()))
     }
@@ -164,17 +167,26 @@ impl ShortcutManager {
         let _op = self.op_lock.lock().unwrap_or_else(|e| e.into_inner());
         self.state().suspended = true;
         self.sync_locked();
+        self.recording(true);
     }
 
     pub fn resume(&self) {
         let _op = self.op_lock.lock().unwrap_or_else(|e| e.into_inner());
         self.state().suspended = false;
+        self.recording(false);
         self.sync_locked();
+    }
+
+    fn recording(&self, on: bool) {
+        if let Some(backend) = &self.backend {
+            backend.recording(on);
+        }
     }
 
     /// Unregisters everything (application exit).
     pub fn shutdown(&self) {
         let _op = self.op_lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.recording(false);
         let active: Vec<Accelerator> = self.active.write().unwrap_or_else(|e| e.into_inner()).drain().map(|(a, _)| a).collect();
         if let Some(backend) = &self.backend {
             for accel in active {
@@ -302,6 +314,7 @@ mod tests {
         taken: HashSet<String>,
         registered: Mutex<HashSet<Accelerator>>,
         calls: Mutex<Vec<String>>,
+        recording: Mutex<bool>,
     }
 
     impl ShortcutBackend for FakeBackend {
@@ -323,6 +336,9 @@ mod tests {
             self.calls.lock().unwrap().push(format!("-{accel}"));
             self.registered.lock().unwrap().remove(&accel);
             Ok(())
+        }
+        fn recording(&self, on: bool) {
+            *self.recording.lock().unwrap() = on;
         }
     }
 
@@ -409,9 +425,16 @@ mod tests {
         m.suspend();
         assert!(backend.registered.lock().unwrap().is_empty());
         assert!(m.report().recording);
+        assert!(*backend.recording.lock().unwrap());
         assert!(m.resolve_activation(acc(default_shortcut())).is_none());
         m.resume();
         assert_eq!(backend.registered.lock().unwrap().len(), 1);
+        assert!(!*backend.recording.lock().unwrap());
+        // saving what was recorded ends it too
+        m.suspend();
+        m.set_binding("spotlight.toggle", Some("Super")).unwrap();
+        assert!(!*backend.recording.lock().unwrap());
+        assert_eq!(m.resolve_activation(Accelerator::SUPER).unwrap().id, "spotlight.toggle");
     }
 
     #[test]

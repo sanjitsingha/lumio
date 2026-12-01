@@ -7,6 +7,7 @@ import {
   shortcutFromEvent,
   shortcutKeys,
   shortcutText,
+  superPressTracker,
 } from "../src/utils/keys";
 
 const event = (code, mods = {}) => ({
@@ -57,6 +58,7 @@ describe("shortcutKeys", () => {
   it("uses platform names for the Super key", () => {
     expect(shortcutKeys("Super+L", "windows")).toEqual(["Win", "L"]);
     expect(shortcutKeys("Super+L", "linux")).toEqual(["Super", "L"]);
+    expect(shortcutKeys("Super", "windows")).toEqual(["Win"]);
   });
 
   it("renders symbols for punctuation and arrows", () => {
@@ -73,6 +75,32 @@ describe("shortcutKeys", () => {
     expect(shortcutText("Ctrl+K")).toBe("Ctrl + K");
     expect(shortcutText("Ctrl+Super+Comma", "windows")).toBe("Ctrl + Win + ,");
     expect(shortcutText(undefined)).toBe("");
+  });
+});
+
+describe("superPressTracker", () => {
+  const down = (code, mods = {}) => ({ ...event(code, mods), type: "keydown" });
+  const up = (code, mods = {}) => ({ ...event(code, mods), type: "keyup" });
+  const ends = (...events) => {
+    const track = superPressTracker();
+    return events.map(track).at(-1);
+  };
+
+  it("sees Super pressed and let go on its own", () => {
+    expect(ends(down("MetaLeft", { super: true }), up("MetaLeft"))).toBe(true);
+    expect(ends(down("OSRight", { super: true }), up("OSRight"))).toBe(true);
+    expect(ends(down("MetaLeft", { super: true }), { ...down("MetaLeft", { super: true }), repeat: true }, up("MetaLeft"))).toBe(true);
+  });
+
+  it("ignores the key without a code that keeps Start closed", () => {
+    expect(ends(down("MetaLeft", { super: true }), down("", { super: true }), up("", { super: true }), up("MetaLeft"))).toBe(true);
+  });
+
+  it("is not fooled by Super in a combination", () => {
+    expect(ends(down("MetaLeft", { super: true }), down("KeyE", { super: true }), up("KeyE", { super: true }), up("MetaLeft"))).toBe(false);
+    expect(ends(down("MetaLeft", { super: true }), down("AudioVolumeUp", { super: true }), up("MetaLeft"))).toBe(false);
+    expect(ends(down("ControlLeft", { ctrl: true }), down("MetaLeft", { ctrl: true, super: true }), up("MetaLeft", { ctrl: true }))).toBe(false);
+    expect(ends(up("MetaLeft"))).toBe(false);
   });
 });
 

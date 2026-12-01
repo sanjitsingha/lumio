@@ -13,6 +13,15 @@ The log records what Lummo detected at startup (session type, shortcut backend, 
 2. **On a Wayland desktop other than elementary OS,** apps cannot register global shortcuts. Add a custom shortcut in your system settings that runs `lummo --toggle`.
 3. **If Lummo was killed (`kill -9`) on elementary OS,** Gala may still hold its shortcut until Lummo starts again. Start Lummo once and quit it normally.
 
+## The Windows key (Super) opens the system's menu instead
+
+- **Windows, over an app that runs as administrator:** Windows does not show such an app's keys to other programs, so Start opens. Click another window first, or choose another shortcut in Settings → Spotlight.
+- **Windows, with a key remapper** (AutoHotkey, PowerToys Keyboard Manager): one that handles the Windows key itself can take it before Lummo sees it.
+- **elementary OS:** Lummo borrows the ⌘ key's action while it runs and puts yours back when it quits. Changing it in System Settings meanwhile takes the key from Lummo until it starts again.
+- **Other Linux desktops** keep Super on its own; use a combination such as Ctrl+Space.
+
+To open Start while the Windows key is Lummo's: its button, Ctrl+Esc, or *Open Start Menu* in Spotlight.
+
 ## Spotlight opens but typing goes elsewhere
 
 On Wayland, focus is granted only for shortcut presses that the compositor saw. Opening Spotlight with `lummo --toggle` from a terminal may not focus it. Use the Gala shortcut, or your desktop's custom-shortcut feature, which provides an activation token.

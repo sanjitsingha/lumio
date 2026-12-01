@@ -52,6 +52,8 @@ pub enum Key {
     Minus,
     Equal,
     Backquote,
+    /// The Super key (the Windows key) pressed and let go on its own.
+    Super,
 }
 
 /// (canonical name, gtk keysym name, aliases)
@@ -82,6 +84,7 @@ const NAMED_KEYS: &[(Key, &str, &str, &[&str])] = &[
     (Key::Minus, "Minus", "minus", &["-"]),
     (Key::Equal, "Equal", "equal", &["=", "equals"]),
     (Key::Backquote, "Backquote", "grave", &["`", "grave"]),
+    (Key::Super, "Super", "Super_L", &["super_r"]),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -123,7 +126,7 @@ impl fmt::Display for ValidationError {
         match self {
             ValidationError::NeedsModifier => write!(
                 f,
-                "Add a modifier such as Ctrl, Alt or Super. Only F13-F24 can be used on their own."
+                "Add a modifier such as Ctrl, Alt or Super. Only Super (the Windows key) and F13-F24 can be used on their own."
             ),
             ValidationError::ShiftOnly => {
                 write!(f, "Shift on its own would interfere with typing. Add Ctrl, Alt or Super.")
@@ -200,7 +203,13 @@ impl FromStr for Accelerator {
                 return Err(ParseError::MultipleKeys);
             }
         }
-        key.map(|key| Accelerator { mods, key }).ok_or(ParseError::MissingKey)
+        match key {
+            // Super is a key of its own only when nothing else is held
+            None if mods == (Modifiers { super_key: true, ..Modifiers::default() }) => Ok(Accelerator::SUPER),
+            Some(Key::Super) if !mods.is_empty() => Err(ParseError::MissingKey),
+            Some(key) => Ok(Accelerator { mods, key }),
+            None => Err(ParseError::MissingKey),
+        }
     }
 }
 
@@ -236,6 +245,10 @@ impl fmt::Display for Accelerator {
 }
 
 impl Accelerator {
+    /// The Super (Windows) key on its own.
+    pub const SUPER: Accelerator =
+        Accelerator { mods: Modifiers { ctrl: false, alt: false, shift: false, super_key: false }, key: Key::Super };
+
     /// GTK/Mutter accelerator syntax, e.g. `<Control><Alt>space`.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn to_gtk(self) -> String {
@@ -272,7 +285,7 @@ impl Accelerator {
             return Err(ValidationError::Escape);
         }
         let is_function_key = matches!(self.key, Key::F(_));
-        if m.is_empty() && !matches!(self.key, Key::F(13..=24)) {
+        if m.is_empty() && !matches!(self.key, Key::F(13..=24) | Key::Super) {
             return Err(ValidationError::NeedsModifier);
         }
         if m.shift && !(m.ctrl || m.alt || m.super_key) && !is_function_key {
@@ -349,6 +362,20 @@ mod tests {
         for s in ["Alt+Space", "Ctrl+Alt+F12", "Super+Slash", "Ctrl+Quote"] {
             assert_eq!(Accelerator::from_gtk(&acc(s).to_gtk()), Some(acc(s)), "{s}");
         }
+    }
+
+    #[test]
+    fn super_is_a_shortcut_on_its_own() {
+        for text in ["Super", "win", "Meta", "Super_L"] {
+            assert_eq!(text.parse(), Ok(Accelerator::SUPER), "{text}");
+        }
+        assert_eq!(Accelerator::SUPER.to_string(), "Super");
+        assert!(Accelerator::SUPER.validate().is_ok());
+        assert_eq!(Accelerator::from_gtk("Super_L"), Some(Accelerator::SUPER));
+        // with anything else it is a modifier, as before
+        assert_eq!("Ctrl+Super".parse::<Accelerator>(), Err(ParseError::MissingKey));
+        assert_eq!("Ctrl+Super_L".parse::<Accelerator>(), Err(ParseError::MissingKey));
+        assert_ne!(acc("Super+K"), Accelerator::SUPER);
     }
 
     #[test]

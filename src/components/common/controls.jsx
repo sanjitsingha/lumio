@@ -281,12 +281,16 @@ export function Select({ value, options, onChange, label, disabled = false, lock
   );
 }
 
-/** A macOS push button: a rounded rectangle that darkens while pressed. */
+/**
+ * A push button: plain text (and an icon) that gets a background under the
+ * pointer. The last one in a row is moved out by its padding, so that its text
+ * ends where the other rows' controls do.
+ */
 export function Button({ children, onClick, variant = "default", busy = false, disabled = false, icon: Icon, type = "button" }) {
   const styles = {
-    default: "lm-button px-2 text-label",
-    primary: "lm-button-primary px-2",
-    destructive: "lm-button px-2 text-danger",
+    default: "px-2 text-label last:-mr-2 enabled:hover:bg-fill-strong",
+    primary: "px-2 text-accent last:-mr-2 enabled:hover:bg-fill-strong",
+    destructive: "px-2 text-danger last:-mr-2 enabled:hover:bg-fill-strong",
     plain: "text-accent hover:underline",
   };
   return (

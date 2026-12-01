@@ -71,9 +71,9 @@ The file index:
 
 | Platform | Backend |
 |---|---|
-| Windows | `tauri-plugin-global-shortcut` (`RegisterHotKey`) |
+| Windows | `tauri-plugin-global-shortcut` (`RegisterHotKey`); the Windows key on its own through a keyboard hook (`platform/windows/win_key.rs`) |
 | Linux X11 | `tauri-plugin-global-shortcut` (`XGrabKey`) |
-| elementary OS (Wayland and X11) | **Gala**: `org.gnome.Shell.GrabAccelerator` over D-Bus. On refusal Lummo reads the GSettings keybinding schemas to name the owner. |
+| elementary OS (Wayland and X11) | **Gala**: `org.gnome.Shell.GrabAccelerator` over D-Bus. On refusal Lummo reads the GSettings keybinding schemas to name the owner. Super on its own is Gala's `overlay-action` command (`platform/linux/super_key.rs`). |
 | Other Wayland desktops | Unavailable; Lummo explains how to bind `lummo --toggle` instead |
 
 A new binding is registered before the old one is released, so a refusal never leaves the user without a shortcut. While the recorder is open, all shortcuts are suspended. On Wayland, Gala's activation timestamp is passed to `gtk_window_present_with_time` so the compositor gives Spotlight keyboard focus.

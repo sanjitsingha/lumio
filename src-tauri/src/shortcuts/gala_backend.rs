@@ -9,7 +9,7 @@ use gtk::gio;
 
 use super::accelerator::Accelerator;
 use super::backend::{ActivationSink, BackendKind, RegisterError, ShortcutBackend};
-use crate::platform::linux::{gala, keybindings};
+use crate::platform::linux::{gala, keybindings, super_key};
 
 pub struct GalaBackend {
     conn: gio::DBusConnection,
@@ -52,6 +52,13 @@ impl ShortcutBackend for GalaBackend {
     }
 
     fn register(&self, accel: Accelerator) -> Result<(), RegisterError> {
+        if accel == Accelerator::SUPER {
+            // not a grab: Gala runs `lummo --super`
+            return super_key::take().map_err(|e| {
+                log::error!("could not take the Super key: {e}");
+                RegisterError::Failed(format!("The compositor did not let Lummo use the Super key: {e}"))
+            });
+        }
         if self.grabs.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&accel) {
             return Ok(());
         }
@@ -73,6 +80,9 @@ impl ShortcutBackend for GalaBackend {
     }
 
     fn unregister(&self, accel: Accelerator) -> Result<(), RegisterError> {
+        if accel == Accelerator::SUPER {
+            return super_key::give_back().map_err(RegisterError::Failed);
+        }
         let Some(id) = self.grabs.lock().unwrap_or_else(|e| e.into_inner()).remove(&accel) else {
             return Ok(());
         };

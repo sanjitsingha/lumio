@@ -5,7 +5,13 @@ import { ShortcutRecorder, CapturedShortcut } from "./ShortcutRecorder";
 import { api, errorMessage } from "../../services/tauri";
 import { toast } from "../../stores/toastStore";
 import { cx } from "../../utils/cx";
-import { shortcutKeys } from "../../utils/keys";
+import { shortcutKeys, shortcutText, SUPER } from "../../utils/keys";
+
+/** What opens the system's own menu while its key opens Spotlight. */
+const SYSTEM_MENU = {
+  windows: "Start still opens with its button on the taskbar or with Ctrl + Esc.",
+  linux: "The Applications menu still opens from the panel.",
+};
 
 /** While `disabled` the shortcut is released, so the row shows the `saved` one, dimmed. */
 function SlotRow({ slot, os, available, disabled, saved, recording, onRecord, onCancel, onSaved }) {
@@ -22,14 +28,14 @@ function SlotRow({ slot, os, available, disabled, saved, recording, onRecord, on
       setAttempt({ text, error: null });
       try {
         const next = await api.setShortcut(slot.id, text);
-        onSaved(next, `${slot.label} is now ${text.replaceAll("+", " + ")}.`);
+        onSaved(next, `${slot.label} is now ${shortcutText(text, os)}.`);
       } catch (e) {
         setAttempt({ text, error: errorMessage(e) });
       } finally {
         setBusy(false);
       }
     },
-    [slot, onSaved],
+    [slot, os, onSaved],
   );
 
   const run = async (fn, message) => {
@@ -78,10 +84,13 @@ function SlotRow({ slot, os, available, disabled, saved, recording, onRecord, on
       )}
       {recording && !attempt && (
         <p className="mt-1.5 text-[11.5px] leading-[15px] text-secondary">
-          Press the new shortcut, with Ctrl, Alt or Super.
+          {os === "windows" ? "Press the new shortcut, with Ctrl, Alt or Win, or Win on its own." : "Press the new shortcut, with Ctrl, Alt or Super."}
         </p>
       )}
       {failing && <p className="mt-1.5 text-[11.5px] leading-[15px] text-danger">{slot.error.message}</p>}
+      {!recording && !disabled && slot.registered && slot.accelerator === SUPER && SYSTEM_MENU[os] && (
+        <p className="mt-0.5 text-[11.5px] leading-[15px] text-secondary">{SYSTEM_MENU[os]}</p>
+      )}
       {!recording && !disabled && (
         <div className="mt-1 flex gap-3 text-[11.5px]">
           {slot.accelerator && (
@@ -95,7 +104,7 @@ function SlotRow({ slot, os, available, disabled, saved, recording, onRecord, on
               className="text-accent hover:underline"
               onClick={() => run(() => api.resetShortcuts(slot.id), `${slot.label} reset to default.`)}
             >
-              Reset to Default{slot.defaultAccelerator ? ` (${slot.defaultAccelerator.replaceAll("+", " + ")})` : ""}
+              Reset to Default{slot.defaultAccelerator ? ` (${shortcutText(slot.defaultAccelerator, os)})` : ""}
             </button>
           )}
         </div>

@@ -35,6 +35,9 @@ impl ShortcutBackend for PluginBackend {
     }
 
     fn register(&self, accel: Accelerator) -> Result<(), RegisterError> {
+        if accel == Accelerator::SUPER {
+            return Err(RegisterError::Conflict("This desktop keeps the Super key on its own for itself.".into()));
+        }
         let shortcut = to_shortcut(accel);
         let gs = self.app.global_shortcut();
         if gs.is_registered(shortcut) {
@@ -128,6 +131,8 @@ fn to_code(key: Key) -> Code {
         Key::Minus => Code::Minus,
         Key::Equal => Code::Equal,
         Key::Backquote => Code::Backquote,
+        // never registered as a hotkey
+        Key::Super => Code::MetaLeft,
     }
 }
 

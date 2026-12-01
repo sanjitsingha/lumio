@@ -40,7 +40,7 @@ export const SearchBar = forwardRef(function SearchBar(
   return (
     <div className="flex h-[48px] items-center gap-3 px-4">
       <Search size={18} strokeWidth={2} className="shrink-0 text-secondary" aria-hidden />
-      <div className="relative min-w-0 flex-1 font-search">
+      <div className="relative min-w-0 flex-1">
         {value && (
           <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre text-[18px]">
             <span className="flex items-center" style={{ transform: `translateX(${-scroll}px)` }}>

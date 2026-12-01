@@ -1,20 +1,22 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { KeyCaps } from "../common/controls";
-import { liveModifierKeys, shortcutFromEvent, shortcutKeys } from "../../utils/keys";
+import { liveModifierKeys, shortcutFromEvent, shortcutKeys, SUPER, superPressTracker } from "../../utils/keys";
 
 /**
  * Captures one key combination from the keyboard. Calls `onCapture(text)`
- * with canonical text (e.g. `Ctrl+Alt+K`) or `onCancel()` on a bare Escape,
- * and returns the modifiers held right now.
+ * with canonical text (e.g. `Ctrl+Alt+K`, or `Super` for that key on its own)
+ * or `onCancel()` on a bare Escape, and returns the modifiers held right now.
  */
 export function useKeyCapture({ onCapture, onCancel, busy }) {
   const [mods, setMods] = useState({ ctrl: false, alt: false, shift: false, super: false });
 
   useEffect(() => {
+    const endsSuperPress = superPressTracker();
     const onKeyDown = (event) => {
       event.preventDefault();
       event.stopPropagation();
+      endsSuperPress(event);
       if (busy) return;
       const combo = shortcutFromEvent(event);
       setMods(combo.mods);
@@ -29,6 +31,7 @@ export function useKeyCapture({ onCapture, onCancel, busy }) {
     const onKeyUp = (event) => {
       event.preventDefault();
       setMods(shortcutFromEvent(event).mods);
+      if (endsSuperPress(event) && !busy) onCapture(SUPER);
     };
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keyup", onKeyUp, true);

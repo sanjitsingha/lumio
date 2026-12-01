@@ -17,6 +17,7 @@ pub mod secrets;
 mod system_commands;
 pub mod system_settings;
 mod toggles;
+pub mod win_key;
 
 use std::os::windows::fs::MetadataExt;
 

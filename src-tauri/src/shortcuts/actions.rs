@@ -25,16 +25,25 @@ pub struct SlotInfo {
     pub default: Option<&'static str>,
 }
 
-pub const SLOTS: &[SlotInfo] = &[
-    SlotInfo {
+pub static SLOTS: LazyLock<[SlotInfo; 1]> = LazyLock::new(|| {
+    [SlotInfo {
         id: "spotlight.toggle",
         action: ShortcutAction::ToggleSpotlight,
         label: "Open Spotlight",
         description: "Show or hide the search window.",
-        // Linux desktops keep Alt+Space for the window menu
-        default: Some(if cfg!(windows) { "Alt+Space" } else { "Ctrl+Space" }),
-    },
-];
+        default: Some(default_spotlight_shortcut()),
+    }]
+});
+
+/// The Windows or Super key, where Lummo can have it: on Windows and elementary
+/// OS. Other Linux desktops keep it to themselves, and Alt+Space for the window menu.
+fn default_spotlight_shortcut() -> &'static str {
+    #[cfg(target_os = "linux")]
+    if !crate::platform::linux::super_key::available() {
+        return "Ctrl+Space";
+    }
+    "Super"
+}
 
 /// One optional slot per quick action and settings page. Unlike [`SLOTS`],
 /// these are saved only once a hotkey is assigned.
@@ -116,7 +125,7 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), count);
         assert!(is_command("action:calculator") && is_command("setting:wifi") && !is_command("spotlight.toggle"));
-        for slot in SLOTS {
+        for slot in SLOTS.iter() {
             if let Some(d) = slot.default {
                 let accel: Accelerator = d.parse().unwrap();
                 assert!(accel.validate().is_ok(), "{d}");

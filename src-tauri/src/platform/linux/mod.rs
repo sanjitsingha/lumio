@@ -17,6 +17,7 @@ pub mod overlay;
 pub mod quick_actions;
 pub mod secrets;
 pub mod session;
+pub mod super_key;
 pub mod system_commands;
 pub mod system_settings;
 pub mod toggles;

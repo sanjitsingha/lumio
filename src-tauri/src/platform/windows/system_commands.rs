@@ -38,6 +38,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use super::launch::{shell_open, shell_run};
 use super::registry;
 use super::toggles::{self, quiet, Flag, RadioType, Refresh, ShellFlag, SpiFlag, SpiNumber, BALANCED};
+use super::win_key::OWN_KEYS;
 use crate::search::actions::QuickAction;
 
 /// How long Spotlight gets to close before keys are pressed or the PC is put to sleep.
@@ -752,7 +753,7 @@ fn key_input(key: VIRTUAL_KEY, up: bool) -> INPUT {
     }
     INPUT {
         r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: OWN_KEYS } },
     }
 }
 

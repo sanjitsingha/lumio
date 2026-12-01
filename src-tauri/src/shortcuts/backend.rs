@@ -34,4 +34,6 @@ pub trait ShortcutBackend: Send + Sync {
     fn label(&self) -> String;
     fn register(&self, accel: Accelerator) -> Result<(), RegisterError>;
     fn unregister(&self, accel: Accelerator) -> Result<(), RegisterError>;
+    /// A new shortcut is being recorded (`on`) or no longer is. Nothing is registered meanwhile.
+    fn recording(&self, _on: bool) {}
 }

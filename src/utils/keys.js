@@ -51,6 +51,33 @@ export function isModifierCode(code) {
   return MODIFIER_CODES.has(code);
 }
 
+/** Super (the Windows key) pressed and let go on its own. */
+export const SUPER = "Super";
+
+const isSuperCode = (code) => /^(Meta|OS)(Left|Right)$/.test(code);
+
+/**
+ * Follows keydown and keyup events. Returns a function that takes each one and
+ * answers whether it ends a press of Super with nothing else pressed meanwhile.
+ */
+export function superPressTracker() {
+  let alone = false;
+  return (event) => {
+    if (!isSuperCode(event.code)) {
+      // Windows is kept from opening Start by a key without a code (win_key.rs)
+      if (event.type === "keydown" && event.code) alone = false;
+      return false;
+    }
+    if (event.type === "keydown") {
+      if (!event.repeat) alone = !event.ctrlKey && !event.altKey && !event.shiftKey;
+      return false;
+    }
+    const ended = alone;
+    alone = false;
+    return ended;
+  };
+}
+
 /**
  * Reads the combination currently held in a keydown event.
  * Returns `{ mods, key, text }`; `key` is null while only modifiers are held.
