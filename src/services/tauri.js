@@ -54,6 +54,15 @@ export const api = {
   openSitePage: (page) => invoke("open_release_page", { page }),
   openReleasePage: () => invoke("open_release_page"),
 
+  // Focus, the timer inside Spotlight; each returns its whole state:
+  // `{ session: { title, seconds, phase } | null, seconds, sound }`
+  getFocus: () => invoke("get_focus"),
+  startFocus: (title, seconds, sound) => invoke("start_focus", { title, seconds, sound }),
+  pauseFocus: () => invoke("pause_focus"),
+  resumeFocus: () => invoke("resume_focus"),
+  endFocus: () => invoke("end_focus"),
+  setFocusSound: (on) => invoke("set_focus_sound", { on }),
+
   // AI
   connectAi: (provider, key) => invoke("connect_ai", { provider, key }),
   testAi: (provider) => invoke("test_ai", { provider }),

@@ -1,5 +1,6 @@
 //! Linux (elementary OS 8 and other freedesktop desktops).
 
+pub mod alert;
 pub mod appearance;
 pub mod apps;
 pub mod autostart;

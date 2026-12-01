@@ -51,6 +51,8 @@ pub enum ResultIcon {
     Glyph { name: &'static str },
     /// Lummo's own logo, bundled with the frontend.
     Lummo,
+    /// An application that is part of Lummo: `/inbuilt/<name>.svg`, bundled with the frontend.
+    Inbuilt { name: &'static str },
     /// The system's icon for the file's type, served at `/file/<key>`; the
     /// glyph for `category` (document, image, ...) stands in when there is none.
     File { category: &'static str, extension: String, key: String },

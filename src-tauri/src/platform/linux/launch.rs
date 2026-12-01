@@ -15,9 +15,24 @@ const APPIMAGE_VARS: &[&str] = &[
     "QT_PLUGIN_PATH",
 ];
 
+fn in_appimage() -> bool {
+    std::env::var_os("APPIMAGE").is_some() || std::env::var_os("APPDIR").is_some()
+}
+
+/// A helper program to run, without what an AppImage runtime added for Lummo.
+pub fn command(program: &str) -> std::process::Command {
+    let mut command = std::process::Command::new(program);
+    if in_appimage() {
+        for var in APPIMAGE_VARS {
+            command.env_remove(var);
+        }
+    }
+    command
+}
+
 fn launch_context() -> gio::AppLaunchContext {
     let ctx = gio::AppLaunchContext::new();
-    if std::env::var_os("APPIMAGE").is_some() || std::env::var_os("APPDIR").is_some() {
+    if in_appimage() {
         for var in APPIMAGE_VARS {
             ctx.unsetenv(var);
         }

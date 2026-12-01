@@ -19,9 +19,20 @@ use self::windows as imp;
 compile_error!("Lummo supports Linux and Windows only.");
 
 pub use imp::{
-    appearance, apps, autostart, browser, capslock, caret, cursor, ime, launch, overlay, quick_actions,
+    alert, appearance, apps, autostart, browser, capslock, caret, cursor, ime, launch, overlay, quick_actions,
     secrets, system_settings,
 };
+
+/// What is said when a timer is over.
+pub struct Alert<'a> {
+    pub title: &'a str,
+    pub body: &'a str,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub icon: Option<&'a std::path::Path>,
+    /// The system plays its own sound with it, where Lummo could not play one.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub sound: bool,
+}
 
 /// A web browser that can open links (Settings → Spotlight → Browser for web searches).
 #[derive(Debug, Clone, PartialEq, Serialize)]

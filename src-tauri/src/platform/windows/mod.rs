@@ -1,5 +1,6 @@
 //! Windows 10 / 11.
 
+pub mod alert;
 pub mod appearance;
 pub mod apps;
 pub mod autostart;

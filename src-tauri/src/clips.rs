@@ -38,7 +38,9 @@ const MAX_TEXT: usize = 1_000_000;
 /// Bigger images are skipped (about a 7000 x 6000 photo).
 const MAX_PIXELS: u64 = 40_000_000;
 /// Characters of a text sent to the page (all of it goes back on the clipboard).
-const TEXT_PREVIEW: usize = 180;
+const TEXT_PREVIEW: usize = 1200;
+/// File names of a copy sent to the page.
+const FILES_LISTED: usize = 12;
 /// Apps often claim the clipboard several times for one copy.
 const SETTLE: Duration = Duration::from_millis(80);
 /// How long a change of the clipboard counts as Lummo's own re-copy.
@@ -177,6 +179,10 @@ pub struct ClipItem {
     name: Option<String>,
     /// How many files the copy holds.
     count: usize,
+    /// The names of the first of them.
+    names: Vec<String>,
+    /// How many characters all of a text has.
+    length: usize,
 }
 
 impl Entry {
@@ -200,7 +206,17 @@ impl Entry {
                 (kind, None, name, paths.len())
             }
         };
-        ClipItem { id: self.id, kind, at: self.copied_at, text, name, count }
+        let names = match &self.payload {
+            Payload::Files { paths } => {
+                paths.iter().take(FILES_LISTED).filter_map(|p| Some(p.file_name()?.to_string_lossy().into_owned())).collect()
+            }
+            _ => Vec::new(),
+        };
+        let length = match &self.payload {
+            Payload::Text { text } => text.chars().count(),
+            _ => 0,
+        };
+        ClipItem { id: self.id, kind, at: self.copied_at, text, name, count, names, length }
     }
 }
 
@@ -665,9 +681,11 @@ mod tests {
         assert_eq!(files(&["a.png", "b.txt"]).item().kind, "image");
         let item = files(&["report.pdf", "b.txt"]).item();
         assert_eq!((item.kind, item.name.as_deref(), item.count), ("file", Some("report.pdf"), 2));
+        assert_eq!(item.names, ["report.pdf", "b.txt"]);
 
-        let long = Entry { payload: Payload::Text { text: "é".repeat(1000) }, ..text_entry(2, 5) };
-        assert_eq!(long.item().text.unwrap().chars().count(), TEXT_PREVIEW);
+        let long = Entry { payload: Payload::Text { text: "é".repeat(5000) }, ..text_entry(2, 5) };
+        let item = long.item();
+        assert_eq!((item.text.unwrap().chars().count(), item.length), (TEXT_PREVIEW, 5000));
     }
 
     #[test]

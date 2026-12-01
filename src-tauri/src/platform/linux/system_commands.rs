@@ -1001,7 +1001,7 @@ fn tool(program: &str, args: &[&str]) -> Result<String, String> {
     }
 }
 
-fn has_program(name: &str) -> bool {
+pub(super) fn has_program(name: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(name).is_file()))
 }
 

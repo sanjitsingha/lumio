@@ -510,7 +510,12 @@ impl Settings {
 
     /// Whether a command can run: Spotlight and its group are on, and so is the command.
     pub fn command_is_on(&self, id: &str) -> bool {
-        let group = if id.starts_with("action:") { self.spotlight.search_actions } else { self.spotlight.search_settings };
+        let group = match id.split_once(':').map(|(provider, _)| provider) {
+            Some("action") => self.spotlight.search_actions,
+            Some("setting") => self.spotlight.search_settings,
+            // applications, also those that are part of Lummo
+            _ => self.spotlight.search_applications,
+        };
         self.spotlight.enabled && group && !self.commands.disabled.iter().any(|d| d == id)
     }
 }
@@ -771,6 +776,9 @@ mod tests {
         assert!(!s.command_is_on("setting:wifi") && s.command_is_on("setting:vpn"));
         s.spotlight.search_settings = false;
         assert!(!s.command_is_on("setting:vpn") && s.command_is_on("action:calculator"));
+        assert!(s.command_is_on("app:firefox.desktop") && s.command_is_on("lummo:focus"), "not with the settings pages");
+        s.spotlight.search_applications = false;
+        assert!(!s.command_is_on("app:firefox.desktop") && !s.command_is_on("lummo:focus"));
         s.spotlight.enabled = false;
         assert!(!s.command_is_on("action:calculator"));
     }

@@ -490,6 +490,7 @@ export function ResultIcon({ icon, size = 40 }) {
     return <SystemIcon src={iconUrl(icon.type, icon.key)} size={size} onError={() => setFailed(true)} />;
   }
   if (icon.type === "lummo") return <SystemIcon src="/app-icon.png" size={size} />;
+  if (icon.type === "inbuilt") return <SystemIcon src={`/inbuilt/${icon.name}.svg`} size={size} />;
   if (icon.type === "symbol" && icon.name === "folder") {
     return (
       <Folder size={glyph} strokeWidth={1.2} fill="color-mix(in srgb, #5AC8FA 70%, transparent)" color="#2E9BE6" />

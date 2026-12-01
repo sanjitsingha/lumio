@@ -116,6 +116,21 @@ pub fn show_spotlight(app: &AppHandle, timestamp: Option<u32>) {
     let _ = window.emit(events::SPOTLIGHT_SHOWN, ());
 }
 
+/// Shows Focus inside Spotlight, which it opens first if need be.
+pub fn open_focus(app: &AppHandle) {
+    if !is_spotlight_open() {
+        // there may be no input to go by (a click on a notification): now is newer than the last
+        #[cfg(target_os = "linux")]
+        let now = Some(crate::platform::linux::super_key::pressed_at());
+        #[cfg(not(target_os = "linux"))]
+        let now = None;
+        show_spotlight(app, now);
+    }
+    if let Some(window) = app.get_webview_window(SPOTLIGHT) {
+        let _ = window.emit(events::OPEN_FOCUS, ());
+    }
+}
+
 /// GTK's `present_with_time` forwards the triggering input's timestamp to the
 /// compositor (gtk_surface1.present on Wayland, _NET_ACTIVE_WINDOW on X11),
 /// which satisfies focus-stealing prevention.

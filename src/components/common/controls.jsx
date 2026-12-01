@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { ArrowUpRight, Check, ChevronDown, LoaderCircle } from "lucide-react";
@@ -130,7 +130,7 @@ export function placeMenu(anchor, menu) {
  * button, which handles the keyboard. `locked` shows the value at full
  * strength but does not open.
  */
-export function Select({ value, options, onChange, label, disabled = false, locked = false, buttonClassName = "h-[24px]" }) {
+export function Select({ ref, value, options, onChange, label, disabled = false, locked = false, buttonClassName = "h-[24px]" }) {
   const id = useId();
   const button = useRef(null);
   const menu = useRef(null);
@@ -182,14 +182,8 @@ export function Select({ value, options, onChange, label, disabled = false, lock
     if (open && place) menu.current?.children[active]?.scrollIntoView?.({ block: "nearest" });
   }, [open, place, active]);
 
-  const onKeyDown = (e) => {
-    if (!open) {
-      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
-        e.preventDefault();
-        show();
-      }
-      return;
-    }
+  // a key while the menu is open; says whether it was one of the menu's
+  const onMenuKey = (e) => {
     const last = options.length - 1;
     const moves = {
       ArrowDown: Math.min(active + 1, last),
@@ -200,16 +194,32 @@ export function Select({ value, options, onChange, label, disabled = false, lock
     if (e.key in moves) {
       e.preventDefault();
       setActive(moves[e.key]);
-    } else if (e.key === "Enter" || e.key === " ") {
+      return true;
+    }
+    if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       choose(options[active]);
-    } else if (e.key === "Escape") {
+      return true;
+    }
+    if (e.key === "Escape") {
       e.preventDefault();
       setOpen(false);
-    } else if (e.key === "Tab") {
-      setOpen(false);
+      return true;
+    }
+    if (e.key === "Tab") setOpen(false);
+    return false;
+  };
+
+  const onKeyDown = (e) => {
+    if (open) onMenuKey(e);
+    else if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
+      e.preventDefault();
+      show();
     }
   };
+
+  // where the keyboard stays elsewhere (Spotlight's search field), that place passes its keys on
+  useImperativeHandle(ref, () => ({ onKeyDown: (e) => open && onMenuKey(e) }));
 
   return (
     <>

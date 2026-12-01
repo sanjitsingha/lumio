@@ -4,6 +4,7 @@ use std::sync::{LazyLock, Mutex};
 use serde::Serialize;
 
 use crate::search::actions;
+use crate::search::inbuilt::INBUILT;
 use crate::search::system_settings::PAGES;
 
 /// Things a global shortcut can do. Add a variant + a slot to expose a new
@@ -45,13 +46,15 @@ fn default_spotlight_shortcut() -> &'static str {
     "Super"
 }
 
-/// One optional slot per quick action and settings page. Unlike [`SLOTS`],
+/// One optional slot per quick action, settings page and application that is part of Lummo. Unlike [`SLOTS`],
 /// these are saved only once a hotkey is assigned.
 static COMMANDS: LazyLock<Vec<SlotInfo>> = LazyLock::new(|| {
     let quick = actions::all().map(|a| (format!("action:{}", a.id), a.title));
     let pages = PAGES.iter().map(|p| (format!("setting:{}", p.id), p.title_here()));
+    let inbuilt = INBUILT.iter().map(|a| (format!("lummo:{}", a.id), a.name));
     quick
         .chain(pages)
+        .chain(inbuilt)
         .map(|(id, label)| SlotInfo {
             id: Box::leak(id.into_boxed_str()),
             action: ShortcutAction::RunCommand,
@@ -125,6 +128,8 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), count);
         assert!(is_command("action:calculator") && is_command("setting:wifi") && !is_command("spotlight.toggle"));
+        assert!(is_command("lummo:focus") && !is_command("lummo:nope"));
+        assert_eq!(slot("lummo:focus").map(|s| s.label), Some("Focus"));
         for slot in SLOTS.iter() {
             if let Some(d) = slot.default {
                 let accel: Accelerator = d.parse().unwrap();

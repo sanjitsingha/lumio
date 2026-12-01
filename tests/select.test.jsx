@@ -53,6 +53,33 @@ describe("Select", () => {
     expect(menu()).toBeNull();
   });
 
+  it("takes keys passed on from elsewhere, only while its menu is open", () => {
+    const ref = { current: null };
+    const onChange = mount({ ref });
+    const pass = (key) => {
+      const event = { key, preventDefault: vi.fn() };
+      let taken;
+      act(() => {
+        taken = ref.current.onKeyDown(event);
+      });
+      return [taken, event.preventDefault.mock.calls.length];
+    };
+    for (const key of ["ArrowDown", "Enter", "Escape"]) expect(pass(key), key).toEqual([false, 0]);
+
+    click(button());
+    // what is typed goes on to the search field
+    expect(pass("a")).toEqual([false, 0]);
+    expect(pass("ArrowDown")).toEqual([true, 1]);
+    expect(pass("Enter")).toEqual([true, 1]);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("large");
+    expect(menu()).toBeNull();
+
+    click(button());
+    expect(pass("Escape")).toEqual([true, 1]);
+    expect(menu()).toBeNull();
+    expect(pass("Escape")).toEqual([false, 0]);
+  });
+
   it("does not report the option that is already chosen", () => {
     const onChange = mount();
     click(button());

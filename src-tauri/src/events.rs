@@ -5,6 +5,10 @@ pub const SPOTLIGHT_SHOWN: &str = "lummo://spotlight-shown";
 /// Spotlight is closing: the page fades out before the window hides.
 pub const SPOTLIGHT_HIDING: &str = "lummo://spotlight-hiding";
 pub const SPOTLIGHT_HIDDEN: &str = "lummo://spotlight-hidden";
+/// Spotlight shows Focus, the timer inside it.
+pub const OPEN_FOCUS: &str = "lummo://open-focus";
+/// The focus session changed (its whole state).
+pub const FOCUS_CHANGED: &str = "lummo://focus-changed";
 pub const NAVIGATE: &str = "lummo://navigate";
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub const APPEARANCE_CHANGED: &str = "lummo://appearance-changed";

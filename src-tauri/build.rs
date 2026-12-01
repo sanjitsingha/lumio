@@ -24,6 +24,13 @@ const COMMANDS: &[&str] = &[
     "copy_clip",
     // spotlight's currency answers
     "get_currency_rates",
+    // spotlight's focus timer
+    "get_focus",
+    "start_focus",
+    "pause_focus",
+    "resume_focus",
+    "end_focus",
+    "set_focus_sound",
     // AI: the key in Settings, answers in Spotlight
     "connect_ai",
     "test_ai",

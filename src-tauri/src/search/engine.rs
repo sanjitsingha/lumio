@@ -5,6 +5,7 @@ use super::actions::{self, ActionsProvider};
 use super::apps::{AppIndex, AppsProvider};
 use super::files::{FileIndex, FilesProvider};
 use super::fuzzy::{fold, Query};
+use super::inbuilt::{InbuiltProvider, INBUILT};
 use super::system_settings::{SystemSettingsProvider, PAGES};
 use super::types::{CommandEntry, ExecuteMode, ResultKind, SearchResponse, SearchResult, Section};
 use super::web::WebSearchProvider;
@@ -25,6 +26,7 @@ pub struct SearchEngine {
     pub apps: Arc<AppIndex>,
     pub files: Arc<FileIndex>,
     pub actions: Arc<ActionsProvider>,
+    pub inbuilt: Arc<InbuiltProvider>,
     pub system_settings: Arc<SystemSettingsProvider>,
     pub history: Arc<History>,
 }
@@ -34,18 +36,20 @@ impl SearchEngine {
         apps: Arc<AppIndex>,
         files: Arc<FileIndex>,
         actions: Arc<ActionsProvider>,
+        inbuilt: Arc<InbuiltProvider>,
         web: Arc<WebSearchProvider>,
         history: Arc<History>,
     ) -> Self {
         let system_settings = Arc::new(SystemSettingsProvider::new());
         let providers: Vec<Arc<dyn SearchProvider>> = vec![
             Arc::new(AppsProvider::new(apps.clone())),
+            inbuilt.clone(),
             actions.clone(),
             system_settings.clone(),
             Arc::new(FilesProvider::new(files.clone())),
             web,
         ];
-        Self { providers, apps, files, actions, system_settings, history }
+        Self { providers, apps, files, actions, inbuilt, system_settings, history }
     }
 
     /// Re-checks which quick actions and settings pages this system can open
@@ -55,7 +59,7 @@ impl SearchEngine {
         self.system_settings.refresh_availability();
     }
 
-    /// Every quick action and settings page this system can open.
+    /// Every quick action, settings page and application this system can open.
     pub fn commands(&self) -> Vec<CommandEntry> {
         let quick = actions::all().filter_map(|a| {
             let category = crate::platform::quick_actions::category(a.id);
@@ -68,7 +72,10 @@ impl SearchEngine {
             crate::shortcuts::actions::register_app_slot(&result.id, &result.title);
             CommandEntry { result, keywords: &[], category: None }
         });
-        quick.chain(pages).chain(apps).collect()
+        let inbuilt = INBUILT.iter().filter_map(|a| {
+            Some(CommandEntry { result: self.inbuilt.resolve(a.id)?, keywords: a.keywords, category: None })
+        });
+        quick.chain(pages).chain(apps).chain(inbuilt).collect()
     }
 
     /// Puts the command whose alias was typed in full first.
@@ -131,6 +138,12 @@ impl SearchEngine {
             suggestion,
             index,
         }
+    }
+
+    /// Whether a result opens inside Spotlight, which then stays open.
+    pub fn opens_inside(&self, id: &str) -> bool {
+        let provider = split_id(id).and_then(|(provider, _)| self.providers.iter().find(|p| p.id() == provider));
+        provider.is_some_and(|p| p.opens_inside())
     }
 
     pub fn execute(&self, id: &str, mode: ExecuteMode, query: &str, keep_history: bool) -> AppResult<ExecutedItem> {
@@ -259,9 +272,10 @@ mod tests {
         let apps = Arc::new(AppIndex::new());
         let files = FileIndex::new(dir.join("index"), None);
         let actions = Arc::new(ActionsProvider::new(apps.clone(), Arc::new(|| {})));
+        let inbuilt = Arc::new(InbuiltProvider::new(Arc::new(|_| {}), Arc::new(|_| None)));
         let web = Arc::new(WebSearchProvider::new(Arc::new(String::new), apps.clone()));
         let history = Arc::new(History::load(dir.join("history.json")));
-        SearchEngine::new(apps, files, actions, web, history)
+        SearchEngine::new(apps, files, actions, inbuilt, web, history)
     }
 
     fn found(engine: &SearchEngine, raw: &str, commands: &CommandSettings) -> Vec<String> {
@@ -292,6 +306,25 @@ mod tests {
         };
         assert!(!found(&engine, "lummo settings", &commands).contains(&id.to_string()));
         assert!(found(&engine, "zq", &commands).is_empty(), "nor by its alias");
+    }
+
+    #[test]
+    fn focus_is_an_application_that_opens_inside_spotlight() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path());
+        let id = "lummo:focus".to_string();
+        assert_eq!(found(&engine, "focus", &CommandSettings::default()).first(), Some(&id));
+        assert!(engine.opens_inside(&id) && !engine.opens_inside("action:lummo-settings") && !engine.opens_inside("nope"));
+        assert!(engine.commands().iter().any(|c| c.result.id == id && c.result.kind == ResultKind::App));
+        // it can be turned off, and has its place in the recent items
+        let off = CommandSettings { disabled: vec![id.clone()], ..Default::default() };
+        assert!(!found(&engine, "focus", &off).contains(&id));
+        engine.execute(&id, ExecuteMode::Open, "foc", true).unwrap();
+        assert_eq!(engine.recent(3, &CommandSettings::default())[0].id, id);
+        // as an application, it goes with them
+        let settings = SpotlightSettings { search_applications: false, web_search: false, ..Default::default() };
+        let response = engine.search("focus", &settings, &CommandSettings::default(), 1);
+        assert!(response.sections.iter().flat_map(|s| &s.results).all(|r| r.id != id));
     }
 
     #[test]

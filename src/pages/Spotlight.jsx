@@ -5,12 +5,14 @@ import { SearchBar } from "../components/spotlight/SearchBar";
 import { ResultList } from "../components/spotlight/ResultList";
 import { SpotlightFooter } from "../components/spotlight/SpotlightFooter";
 import { AI_PANEL_HEIGHT, AiPanel } from "../components/spotlight/AiPanel";
-import { QUICK_PANEL_HEIGHT, QuickPanel } from "../components/spotlight/QuickPanel";
+import { FocusPanel } from "../components/spotlight/FocusPanel";
+import { QuickPanel } from "../components/spotlight/QuickPanel";
 import { useSearch } from "../hooks/useSearch";
 import { useAutoHeight } from "../hooks/useAutoHeight";
 import { useConversionResults } from "../hooks/useConversionResults";
 import { useSettings } from "../hooks/useSettings";
 import { usePlatform } from "../hooks/usePlatform";
+import { useFocus } from "../hooks/useFocus";
 import { useQuickAi } from "../hooks/useQuickAi";
 import { api, errorMessage } from "../services/tauri";
 import { EVENTS, subscribe } from "../services/events";
@@ -31,11 +33,11 @@ const PANEL_BORDERS = 2;
 const EASE = [0.2, 0.8, 0.2, 1];
 /** How the panel's height follows its contents as results come and go. */
 const RESIZE = { duration: 0.2, ease: EASE };
-/** What the results list gives up for the quick panel; its height cap already spares 29 px (ResultList.jsx). */
-const QUICK_PANEL_RESERVE = QUICK_PANEL_HEIGHT - 29;
+/** What the results list gives up for an answer; its height cap already spares 29 px (ResultList.jsx). */
 const AI_PANEL_RESERVE = AI_PANEL_HEIGHT - 29;
 /** How far Page Up and Page Down move a long answer. */
 const ANSWER_SCROLL = 180;
+const NO_DRAFT = { title: "", minutes: null };
 
 export default function SpotlightPage() {
   const settings = useSettings();
@@ -54,9 +56,16 @@ export default function SpotlightPage() {
   const [launchError, setLaunchError] = useState(null);
   // the area below the results, opened with Tab while the search field is empty
   const [quickOpen, setQuickOpen] = useState(false);
+  const quickRef = useRef(null);
   // the answer below the results, opened with Tab on a search that goes to the web
   const { answer, ask, close: closeAi } = useQuickAi();
   const answerRef = useRef(null);
+  // Focus, which takes the place of the results
+  const focusState = useFocus();
+  const [focusOpen, setFocusOpen] = useState(false);
+  const [focusDraft, setFocusDraft] = useState(NO_DRAFT);
+  const focusRef = useRef(null);
+  const keepsFocus = useRef(false);
   // the saved exchange rates; conversions never go to the network
   const [rates, setRates] = useState(null);
   const inputRef = useRef(null);
@@ -81,7 +90,19 @@ export default function SpotlightPage() {
     input.select();
   }, []);
 
+  const showFocus = useCallback((isOpen) => {
+    keepsFocus.current = isOpen;
+    setFocusOpen(isOpen);
+  }, []);
+
+  const closeFocus = useCallback(() => {
+    showFocus(false);
+    focusInput();
+  }, [focusInput, showFocus]);
+
   useEffect(() => {
+    // the keyboard belongs to the search field, or to Focus while it is open
+    const takeKeyboard = () => (keepsFocus.current ? focusRef.current?.focus() : focusInput());
     loadRecent();
     loadRates();
     focusInput();
@@ -91,26 +112,37 @@ export default function SpotlightPage() {
       setSelected(0);
       setLaunchError(null);
       setQuickOpen(false);
+      showFocus(false);
       closeAi();
       loadRecent();
       loadRates();
       // the webview receives focus a moment after the window is mapped
-      requestAnimationFrame(focusInput);
-      setTimeout(focusInput, 60);
+      requestAnimationFrame(takeKeyboard);
+      setTimeout(takeKeyboard, 60);
+    });
+    // comes after spotlightShown where Focus is what opened Spotlight
+    const offFocus = subscribe(EVENTS.openFocus, () => {
+      setLaunchError(null);
+      setQuickOpen(false);
+      closeAi();
+      showFocus(true);
+      requestAnimationFrame(takeKeyboard);
     });
     const offHiding = subscribe(EVENTS.spotlightHiding, () => setClosing(true));
     // every opening starts with an empty search box
     const offHidden = subscribe(EVENTS.spotlightHidden, () => {
       setRecent([]);
+      showFocus(false);
       closeAi();
       reset();
     });
     return () => {
       offShown();
+      offFocus();
       offHiding();
       offHidden();
     };
-  }, [closeAi, focusInput, loadRates, loadRecent, reset]);
+  }, [closeAi, focusInput, loadRates, loadRecent, reset, showFocus]);
 
   // Show previous results while the next ones load, to avoid flicker.
   const shown = response || (query.trim() ? staleResponse : null);
@@ -162,18 +194,24 @@ export default function SpotlightPage() {
       };
       return [{ id: "calculator", title: "Calculator", results: [result] }, ...found];
     }
-    return recent.length ? [{ id: "recent", title: "Recent", results: recent }] : [];
-  }, [query, shown, recent, calc, conversion, related]);
+    // Quick files takes their place, and the arrow keys with it
+    return recent.length && !quickOpen ? [{ id: "recent", title: "Recent", results: recent }] : [];
+  }, [query, shown, recent, calc, conversion, related, quickOpen]);
   // Quick AI's answer takes the place of the web search
   const asking = Boolean(answer);
-  const sections = useMemo(() => (asking ? withoutWeb(allSections) : allSections), [asking, allSections]);
+  // and Focus the place of everything
+  const focusing = focusOpen && Boolean(focusState);
+  const sections = useMemo(() => {
+    if (focusing) return [];
+    return asking ? withoutWeb(allSections) : allSections;
+  }, [asking, focusing, allSections]);
   const items = useMemo(() => flatten(sections, expanded), [sections, expanded]);
 
   // new results start at the first item, showing its actions if it is an app
   useEffect(() => {
     setSelected(0);
     setExpanded(expansionFor(flatten(sections)[0]));
-  }, [shown?.requestId, recent, Boolean(conversion), related, asking]);
+  }, [shown?.requestId, recent, Boolean(conversion), related, asking, focusing]);
 
   // keyboard moves expand and collapse app actions; hovering only highlights,
   // so rows never shift under the pointer
@@ -185,12 +223,13 @@ export default function SpotlightPage() {
 
   // an action row runs that action
   const current = items[selected]?.action ?? items[selected]?.result;
-  const noResults = !asking && !calc && !conversion && query.trim() && response && response.total === 0 && !loading;
+  const noResults = !asking && !focusing && !calc && !conversion && query.trim() && response && response.total === 0 && !loading;
 
   const aiCount = settings?.ai?.connections?.length ?? 0;
   // Tab asks Quick AI where Enter would search the web
   const aiOffered =
     aiCount > 0 &&
+    !focusing &&
     (Boolean(answer) || offersAi(query, { top: items[0]?.result, answered: Boolean(calc || conversion), noResults }));
   const toggleAi = () => (answer ? closeAi() : ask(query.trim()));
 
@@ -222,14 +261,25 @@ export default function SpotlightPage() {
 
   const onKeyDown = (e) => {
     const input = e.currentTarget;
+    // Focus has its own keys; from here they only lead to it or close it
+    if (focusing && ["ArrowDown", "Tab", "Enter", "Escape"].includes(e.key)) {
+      e.preventDefault();
+      if (e.key === "Escape") closeFocus();
+      else focusRef.current?.focus();
+      return;
+    }
+    // Quick files' dropdown, while it is open, takes its keys first
+    if (quickOpen && quickRef.current?.onKeyDown(e)) return;
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
-        select(moveSelection(items.length, selected, 1));
+        if (quickOpen) quickRef.current?.move(1);
+        else select(moveSelection(items.length, selected, 1));
         break;
       case "ArrowUp":
         e.preventDefault();
-        select(moveSelection(items.length, selected, -1));
+        if (quickOpen) quickRef.current?.move(-1);
+        else select(moveSelection(items.length, selected, -1));
         break;
       case "Tab":
         e.preventDefault();
@@ -247,7 +297,8 @@ export default function SpotlightPage() {
         break;
       case "Enter":
         e.preventDefault();
-        open(current, e.ctrlKey || e.metaKey || e.altKey ? "reveal" : "open");
+        if (quickOpen) quickRef.current?.copy();
+        else open(current, e.ctrlKey || e.metaKey || e.altKey ? "reveal" : "open");
         break;
       case "Escape":
         e.preventDefault();
@@ -287,7 +338,8 @@ export default function SpotlightPage() {
   const kind = query.trim() ? kindLabel(items[selected]) : null;
   // what Tab opens below, at the right of the search field; Esc closes the answer again
   let tab = null;
-  if (asking) tab = { cap: "Esc", label: "to close", open: true, onToggle: closeAi };
+  if (focusing) tab = { cap: "Esc", label: "to close", open: true, onToggle: closeFocus };
+  else if (asking) tab = { cap: "Esc", label: "to close", open: true, onToggle: closeAi };
   else if (aiOffered) tab = { label: "Quick AI", open: false, onToggle: toggleAi };
   else if (hasQuickFiles && !query.trim()) tab = { label: "Quick files", open: quickOpen, onToggle: () => setQuickOpen((isOpen) => !isOpen) };
   return (
@@ -322,12 +374,13 @@ export default function SpotlightPage() {
                 setLaunchError(null);
                 // the answer belongs to what was typed
                 closeAi();
+                showFocus(false);
                 if (v.trim()) setQuickOpen(false);
               }}
               onKeyDown={onKeyDown}
               loading={loading}
-              suggestion={suggested}
-              name={named}
+              suggestion={focusing ? null : suggested}
+              name={focusing ? null : named}
               icon={suggestedIcon}
               kind={kind}
               tab={tab}
@@ -349,7 +402,7 @@ export default function SpotlightPage() {
                       selected={selected}
                       onSelect={setSelected}
                       onOpen={open}
-                      reserve={answer ? AI_PANEL_RESERVE : quickOpen ? QUICK_PANEL_RESERVE : 0}
+                      reserve={answer ? AI_PANEL_RESERVE : 0}
                     />
                   )}
                   {noResults && (
@@ -376,7 +429,21 @@ export default function SpotlightPage() {
             <AnimatePresence initial={false}>
               {answer && <AiPanel key="ai" ref={answerRef} answer={answer} onRetry={() => ask(answer.question)} />}
             </AnimatePresence>
-            <AnimatePresence initial={false}>{quickOpen && <QuickPanel key="quick" onError={setLaunchError} />}</AnimatePresence>
+            <AnimatePresence initial={false}>
+              {focusing && (
+                <FocusPanel
+                  key="focus"
+                  ref={focusRef}
+                  state={focusState}
+                  draft={focusDraft}
+                  onDraft={setFocusDraft}
+                  onClose={closeFocus}
+                  onType={focusInput}
+                  onError={setLaunchError}
+                />
+              )}
+            </AnimatePresence>
+            <AnimatePresence initial={false}>{quickOpen && <QuickPanel key="quick" ref={quickRef} onError={setLaunchError} />}</AnimatePresence>
           </div>
         </motion.div>
       </motion.div>

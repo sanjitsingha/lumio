@@ -10,6 +10,8 @@ export const EVENTS = {
   appearanceChanged: "lummo://appearance-changed",
   updateStatus: "lummo://update-status",
   notice: "lummo://notice",
+  openFocus: "lummo://open-focus",
+  focusChanged: "lummo://focus-changed",
 };
 
 /** Subscribes and returns a synchronous unsubscribe function (safe in effects). */

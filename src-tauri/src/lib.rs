@@ -15,6 +15,7 @@ mod currency;
 mod dev;
 mod error;
 mod events;
+mod focus;
 #[cfg(test)]
 mod integration_tests;
 mod platform;
@@ -38,6 +39,7 @@ use search::actions::ActionsProvider;
 use search::apps::AppIndex;
 use search::engine::SearchEngine;
 use search::files::FileIndex;
+use search::inbuilt::InbuiltProvider;
 use search::types::ExecuteMode;
 use search::web::WebSearchProvider;
 use shortcuts::accelerator::Accelerator;
@@ -170,7 +172,13 @@ fn setup(app: &mut tauri::App, launch: cli::Launch, plugin_map: PluginShortcutMa
         Arc::new(move || browser_handle.try_state::<AppState>().map(|s| s.settings().spotlight.web_browser).unwrap_or_default()),
         apps.clone(),
     ));
-    let engine = Arc::new(SearchEngine::new(apps, files, actions, web, history));
+    let (open_handle, status_handle) = (handle.clone(), handle.clone());
+    let inbuilt = Arc::new(InbuiltProvider::new(
+        // the only one so far
+        Arc::new(move |_| focus::open(&open_handle)),
+        Arc::new(move |_| focus::status(&status_handle)),
+    ));
+    let engine = Arc::new(SearchEngine::new(apps, files, actions, inbuilt, web, history));
 
     let (backend, unavailable) = choose_shortcut_backend(&handle, plugin_map, plugin_loaded);
     if let Some(b) = &backend {
@@ -211,6 +219,7 @@ fn setup(app: &mut tauri::App, launch: cli::Launch, plugin_map: PluginShortcutMa
         });
     }
 
+    focus::start(&handle);
     if let Err(e) = window_manager::create_spotlight(&handle) {
         log::error!("could not create the Spotlight window: {e}");
     }
@@ -323,6 +332,12 @@ pub fn run() {
             commands::screenshots::get_clips,
             commands::screenshots::copy_clip,
             commands::currency::get_currency_rates,
+            commands::focus::get_focus,
+            commands::focus::start_focus,
+            commands::focus::pause_focus,
+            commands::focus::resume_focus,
+            commands::focus::end_focus,
+            commands::focus::set_focus_sound,
             commands::ai::connect_ai,
             commands::ai::test_ai,
             commands::ai::disconnect_ai,
