@@ -19,7 +19,7 @@ use self::windows as imp;
 compile_error!("Lummo supports Linux and Windows only.");
 
 pub use imp::{
-    alert, appearance, apps, autostart, browser, capslock, caret, cursor, ime, launch, overlay, quick_actions,
+    alert, appearance, apps, auto_quit, autostart, browser, capslock, caret, cursor, ime, launch, overlay, quick_actions,
     secrets, system_settings,
 };
 

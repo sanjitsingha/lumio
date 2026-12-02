@@ -1,7 +1,7 @@
 //! Focus, a timer that is part of Lummo: found like an application
-//! (`search/inbuilt.rs`) and used inside Spotlight (`FocusPanel.jsx`). One
+//! (`search/inbuilt.rs`) and used on its page in the Lummo window (`FocusPane.jsx`). One
 //! session runs at a time. Only when it ends is kept, so it goes on while
-//! Spotlight is closed, while the computer sleeps and through a restart of
+//! its page is closed, while the computer sleeps and through a restart of
 //! Lummo. When it is over a notification says so, with a chime unless the
 //! sound alert is off.
 
@@ -191,9 +191,9 @@ pub fn status(app: &AppHandle) -> Option<String> {
     app.try_state::<Focus>()?.lock().status(now_ms())
 }
 
-/// Opens Spotlight with Focus.
+/// Opens Focus's page in the Lummo window.
 pub fn open(app: &AppHandle) {
-    window_manager::open_focus(app);
+    window_manager::open_settings(app, Some("focus"));
 }
 
 fn change(app: &AppHandle, how: impl FnOnce(&mut FocusState, u64)) -> FocusState {
@@ -210,8 +210,8 @@ fn change(app: &AppHandle, how: impl FnOnce(&mut FocusState, u64)) -> FocusState
 }
 
 fn tell(app: &AppHandle, state: &FocusState) {
-    if let Err(e) = app.emit_to(window_manager::SPOTLIGHT, events::FOCUS_CHANGED, state.clone()) {
-        log::warn!("could not tell Spotlight about the focus session: {e}");
+    if let Err(e) = app.emit(events::FOCUS_CHANGED, state.clone()) {
+        log::warn!("could not tell the Focus page about the session: {e}");
     }
 }
 

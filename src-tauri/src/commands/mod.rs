@@ -4,6 +4,7 @@
 pub mod ai;
 pub mod capslock;
 pub mod currency;
+pub mod auto_quit;
 pub mod focus;
 pub mod screenshots;
 pub mod search;

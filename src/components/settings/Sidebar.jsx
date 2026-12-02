@@ -8,6 +8,7 @@ export const PANES = [
   { id: "ai", label: "AI", icon: "/settings-icons/ai.svg" },
   // keeps its red in the sidebar, where the other icons are shown in gray
   { id: "autoquit", label: "Auto Quit", icon: "/settings-icons/autoquit.svg", color: true },
+  { id: "focus", label: "Focus", icon: "/inbuilt/focus.svg", color: true },
   // only in builds that have the notch (`notchAvailable` from the backend)
   { id: "notch", label: "Notch", icon: "/settings-icons/notch.svg" },
   // pinned to the foot of the sidebar

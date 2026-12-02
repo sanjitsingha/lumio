@@ -27,6 +27,7 @@ pub struct Settings {
     pub appearance: AppearanceSettings,
     pub notch: NotchSettings,
     pub ai: AiSettings,
+    pub auto_quit: AutoQuitSettings,
     /// Sections this version does not know, written by a newer or a test
     /// build: kept as they are, so going back and forth between versions
     /// loses nothing.
@@ -35,7 +36,7 @@ pub struct Settings {
 }
 
 /// The sections `Settings` reads; any other top-level key is kept in `unknown`.
-const SECTIONS: &[&str] = &["schemaVersion", "general", "spotlight", "shortcuts", "commands", "capsLock", "appearance", "notch", "ai"];
+const SECTIONS: &[&str] = &["schemaVersion", "general", "spotlight", "shortcuts", "commands", "capsLock", "appearance", "notch", "ai", "autoQuit"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -49,7 +50,63 @@ impl Default for Settings {
             appearance: AppearanceSettings::default(),
             notch: NotchSettings::default(),
             ai: AiSettings::default(),
+            auto_quit: AutoQuitSettings::default(),
             unknown: serde_json::Map::new(),
+        }
+    }
+}
+
+/// When an app chosen in Settings → Auto Quit is quit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum QuitWhen {
+    /// None of its windows had the keyboard for the rule's minutes.
+    #[default]
+    Unused,
+    /// It was open for the rule's minutes.
+    Open,
+    /// The keyboard and mouse were not touched for the rule's minutes.
+    Away,
+    /// At the rule's time of day, once a day.
+    At,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoQuitRule {
+    /// The app's key: its desktop file id on Linux.
+    pub app: String,
+    #[serde(default)]
+    pub when: QuitWhen,
+    pub minutes: u32,
+    /// For `At`: minutes after midnight, local time.
+    #[serde(default = "default_quit_at")]
+    pub at: u32,
+}
+
+fn default_quit_at() -> u32 {
+    23 * 60
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AutoQuitSettings {
+    pub rules: Vec<AutoQuitRule>,
+}
+
+/// One minute to one day.
+pub const AUTO_QUIT_MINUTES: (u32, u32) = (1, 24 * 60);
+const MAX_AUTO_QUIT_RULES: usize = 100;
+
+impl AutoQuitSettings {
+    /// One rule per app, each for a time in range.
+    fn sanitize(&mut self) {
+        let mut seen = HashSet::new();
+        self.rules.retain(|r| !r.app.trim().is_empty() && seen.insert(r.app.clone()));
+        self.rules.truncate(MAX_AUTO_QUIT_RULES);
+        for rule in &mut self.rules {
+            rule.minutes = rule.minutes.clamp(AUTO_QUIT_MINUTES.0, AUTO_QUIT_MINUTES.1);
+            rule.at = rule.at.min(24 * 60 - 1);
         }
     }
 }
@@ -430,6 +487,7 @@ impl Settings {
         settings.appearance = section(obj, "appearance", &mut warnings);
         settings.notch = section(obj, "notch", &mut warnings);
         settings.ai = section(obj, "ai", &mut warnings);
+        settings.auto_quit = section(obj, "autoQuit", &mut warnings);
         settings.unknown =
             obj.iter().filter(|(key, _)| !SECTIONS.contains(&key.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
         settings.schema_version = SCHEMA_VERSION;
@@ -502,6 +560,7 @@ impl Settings {
         // Lummo is dark only; a light or system value saved earlier is not worth a notice
         self.appearance.theme = AppearanceMode::Dark;
 
+        self.auto_quit.sanitize();
         self.commands.sanitize();
         fixes.extend(self.shortcuts.sanitize());
         self.schema_version = SCHEMA_VERSION;
@@ -912,6 +971,24 @@ mod tests {
         assert_eq!(next.caps_lock.size, 64);
         assert_eq!(next.caps_lock.opacity, current.caps_lock.opacity);
         assert_eq!(next.appearance.theme, AppearanceMode::Dark);
+    }
+
+    #[test]
+    fn auto_quit_rules_are_one_per_app_and_in_range() {
+        let patch = json!({ "autoQuit": { "rules": [
+            { "app": "helium.desktop", "when": "open", "minutes": 0 },
+            { "app": "helium.desktop", "minutes": 30 },
+            { "app": " ", "minutes": 30 },
+            { "app": "slack.desktop", "minutes": 99999 },
+            { "app": "mail.desktop", "when": "at", "minutes": 5, "at": 5000 },
+        ] } });
+        let s = apply_patch(&Settings::default(), &patch).unwrap();
+        let rules: Vec<(&str, QuitWhen, u32)> = s.auto_quit.rules.iter().map(|r| (r.app.as_str(), r.when, r.minutes)).collect();
+        assert_eq!(rules, [("helium.desktop", QuitWhen::Open, 1), ("slack.desktop", QuitWhen::Unused, 1440), ("mail.desktop", QuitWhen::At, 5)]);
+        assert_eq!((s.auto_quit.rules[0].at, s.auto_quit.rules[2].at), (23 * 60, 24 * 60 - 1));
+        // a broken section leaves the others alone
+        let (s, warnings) = Settings::from_value_lenient(&json!({ "autoQuit": { "rules": 5 }, "general": { "showInTray": false } }));
+        assert!(s.auto_quit.rules.is_empty() && !s.general.show_in_tray && warnings.len() == 1);
     }
 
     #[test]

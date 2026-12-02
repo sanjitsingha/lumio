@@ -4,6 +4,7 @@
 mod ai;
 mod analytics;
 mod app_state;
+mod auto_quit;
 mod capslock;
 mod cli;
 #[cfg(any(target_os = "linux", windows))]
@@ -228,6 +229,7 @@ fn setup(app: &mut tauri::App, launch: cli::Launch, plugin_map: PluginShortcutMa
     clips::start(&handle);
     currency::start(&handle);
     app_state::start_background_services(&handle);
+    auto_quit::start(&handle);
     updater::start_background_checks(&handle);
 
     let launch = if loaded.first_run && launch == cli::Launch::Autostart { cli::Launch::Manual } else { launch };
@@ -353,6 +355,7 @@ pub fn run() {
             commands::shortcuts::validate_shortcut,
             commands::capslock::get_capslock_support,
             commands::system::get_platform_info,
+            commands::auto_quit::get_auto_quit_status,
             commands::system::get_system_appearance,
             commands::system::get_browsers,
             commands::system::clear_cache,

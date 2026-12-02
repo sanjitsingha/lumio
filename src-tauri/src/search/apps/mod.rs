@@ -129,6 +129,12 @@ impl AppIndex {
         self.meta.lock().unwrap_or_else(|e| e.into_inner()).error.clone()
     }
 
+    /// How the app is started: its desktop file on Linux.
+    pub fn target(&self, key: &str) -> Option<String> {
+        let entries = self.entries.read().unwrap_or_else(|e| e.into_inner());
+        entries.iter().find(|e| e.app.key == key).map(|e| e.app.target.clone())
+    }
+
     /// Icon for the `lummo-icon` protocol.
     pub fn icon(&self, key: &str) -> Option<AppIcon> {
         let entries = self.entries.read().unwrap_or_else(|e| e.into_inner());

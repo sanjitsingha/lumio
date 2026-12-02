@@ -2,6 +2,7 @@
 
 pub mod alert;
 pub mod appearance;
+pub mod auto_quit;
 pub mod apps;
 pub mod autostart;
 pub mod browser;

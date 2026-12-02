@@ -140,12 +140,6 @@ impl SearchEngine {
         }
     }
 
-    /// Whether a result opens inside Spotlight, which then stays open.
-    pub fn opens_inside(&self, id: &str) -> bool {
-        let provider = split_id(id).and_then(|(provider, _)| self.providers.iter().find(|p| p.id() == provider));
-        provider.is_some_and(|p| p.opens_inside())
-    }
-
     pub fn execute(&self, id: &str, mode: ExecuteMode, query: &str, keep_history: bool) -> AppResult<ExecutedItem> {
         let (provider_id, local) = split_id(id).ok_or_else(|| AppError::Invalid("Malformed result id.".into()))?;
         let provider = self
@@ -309,12 +303,11 @@ mod tests {
     }
 
     #[test]
-    fn focus_is_an_application_that_opens_inside_spotlight() {
+    fn focus_is_an_application() {
         let dir = tempfile::tempdir().unwrap();
         let engine = engine(dir.path());
         let id = "lummo:focus".to_string();
         assert_eq!(found(&engine, "focus", &CommandSettings::default()).first(), Some(&id));
-        assert!(engine.opens_inside(&id) && !engine.opens_inside("action:lummo-settings") && !engine.opens_inside("nope"));
         assert!(engine.commands().iter().any(|c| c.result.id == id && c.result.kind == ResultKind::App));
         // it can be turned off, and has its place in the recent items
         let off = CommandSettings { disabled: vec![id.clone()], ..Default::default() };

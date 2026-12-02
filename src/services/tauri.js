@@ -40,6 +40,7 @@ export const api = {
 
   // system
   getPlatformInfo: () => invoke("get_platform_info"),
+  getAutoQuitStatus: () => invoke("get_auto_quit_status"),
   getSystemAppearance: () => invoke("get_system_appearance"),
   getBrowsers: () => invoke("get_browsers"),
   clearCache: () => invoke("clear_cache"),

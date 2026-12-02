@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../src/services/tauri", () => ({ api, errorMessage: (e) => e.message ?? String(e) }));
 
-const { FocusPanel } = await import("../src/components/spotlight/FocusPanel");
+const { FocusTimer } = await import("../src/components/focus/FocusTimer");
 
 const NOW = 1_800_000_000_000;
 const MINUTE = 60_000;
@@ -24,15 +24,15 @@ let host;
 let root;
 let panel;
 let search;
-const on = { close: vi.fn(), type: vi.fn(), error: vi.fn() };
+const on = { error: vi.fn() };
 
 function Page({ state }) {
   const [draft, setDraft] = useState({ title: "", minutes: null });
-  return <FocusPanel ref={panel} state={state} draft={draft} onDraft={setDraft} onClose={on.close} onType={on.type} onError={on.error} />;
+  return <FocusTimer ref={panel} state={state} draft={draft} onDraft={setDraft} onError={on.error} />;
 }
 
 const show = (state) => act(() => root.render(<Page state={{ session: null, seconds: 1500, sound: true, ...state }} />));
-const box = () => host.querySelector('section[aria-label="Focus"]');
+const box = () => host.querySelector('section[aria-label="Focus timer"]');
 const title = () => host.querySelector("#focus-title");
 const minutes = () => host.querySelector('[aria-label="Minutes"]');
 const sound = () => host.querySelector('[role="switch"]');
@@ -197,16 +197,8 @@ describe("a session", () => {
     expect(document.activeElement).toBe(title());
   });
 
-  it("gives the keyboard back to the search field", async () => {
+  it("leaves the keyboard where it is when a session ends", async () => {
     show({ session: running() });
-    await key(box(), "c");
-    expect(on.type).toHaveBeenCalledTimes(1);
-    await key(box(), "c", { ctrlKey: true });
-    await key(box(), " ");
-    expect(on.type).toHaveBeenCalledTimes(1);
-    expect((await key(box(), "Escape")).defaultPrevented).toBe(true);
-    expect(on.close).toHaveBeenCalledTimes(1);
-    // a session that ends does not take it from a search
     search.focus();
     show({ session: session({ state: "done", at: NOW }) });
     expect(document.activeElement).toBe(search);

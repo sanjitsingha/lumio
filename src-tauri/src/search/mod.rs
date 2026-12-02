@@ -47,10 +47,6 @@ pub trait SearchProvider: Send + Sync {
     fn execute(&self, local_id: &str, mode: ExecuteMode) -> AppResult<ExecutedItem>;
     /// Rebuilds a displayable result for a history entry, if it still exists.
     fn resolve(&self, local_id: &str) -> Option<SearchResult>;
-    /// Whether what it runs opens inside Spotlight, which then stays open.
-    fn opens_inside(&self) -> bool {
-        false
-    }
 }
 
 pub fn split_id(id: &str) -> Option<(&str, &str)> {

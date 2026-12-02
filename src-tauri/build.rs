@@ -24,7 +24,7 @@ const COMMANDS: &[&str] = &[
     "copy_clip",
     // spotlight's currency answers
     "get_currency_rates",
-    // spotlight's focus timer
+    // the focus timer
     "get_focus",
     "start_focus",
     "pause_focus",
@@ -50,6 +50,7 @@ const COMMANDS: &[&str] = &[
     "get_capslock_support",
     // system
     "get_platform_info",
+    "get_auto_quit_status",
     "get_system_appearance",
     "get_browsers",
     "clear_cache",

@@ -5,7 +5,6 @@ import { api, errorMessage } from "../../services/tauri";
 import { cx } from "../../utils/cx";
 import { MAX_TITLE, PRESETS, clock, minutesOf, parseMinutes, presetName, sessionDetails, stepMinutes, timeLeft } from "../../utils/focus";
 import { Switch } from "../common/controls";
-import { ResultIcon } from "./ResultIcon";
 
 const BODY_HEIGHT = 200;
 const RING = 146;
@@ -107,7 +106,7 @@ function Presets({ minutes, onChoose }) {
     group.current.children[next].focus();
   };
   return (
-    <div ref={group} role="radiogroup" aria-label="Time" onKeyDown={onKeyDown} className="flex gap-1.5">
+    <div ref={group} role="radiogroup" aria-label="Time" onKeyDown={onKeyDown} className="flex gap-1">
       {PRESETS.map((preset, i) => (
         <button
           key={preset}
@@ -117,7 +116,7 @@ function Presets({ minutes, onChoose }) {
           tabIndex={i === Math.max(chosen, 0) ? 0 : -1}
           onClick={() => onChoose(preset)}
           className={cx(
-            "h-[34px] rounded-[7px] px-3 text-[12.5px] whitespace-nowrap",
+            "h-[32px] flex-1 rounded-[7px] px-2 text-[12.5px] whitespace-nowrap",
             i === chosen ? "bg-accent/35 text-label ring-1 ring-accent ring-inset" : "bg-fill text-secondary hover:bg-fill-strong hover:text-label",
           )}
         >
@@ -132,7 +131,7 @@ function Presets({ minutes, onChoose }) {
 function Minutes({ minutes, onChange }) {
   const [text, setText] = useState(null);
   return (
-    <span className={cx(FIELD, "flex items-center gap-1 pr-3 focus-within:bg-fill-strong hover:bg-fill-strong")}>
+    <span className="flex h-[26px] items-center gap-1 rounded-[6px] bg-fill pr-2.5 text-[12.5px] text-label focus-within:bg-fill-strong hover:bg-fill-strong">
       <input
         aria-label="Minutes"
         inputMode="numeric"
@@ -147,7 +146,7 @@ function Minutes({ minutes, onChange }) {
         onFocus={(e) => e.currentTarget.select()}
         onBlur={() => setText(null)}
         onKeyDown={(e) => (e.key === "ArrowUp" || e.key === "ArrowDown") && setText(null)}
-        className="w-[46px] bg-transparent pl-3 text-right text-[13px] tabular-nums outline-none"
+        className="w-[40px] bg-transparent pl-2 text-right text-[12.5px] tabular-nums outline-none"
       />
       <span className="text-[12.5px] text-secondary">min</span>
     </span>
@@ -167,8 +166,8 @@ function SoundAlert({ on, onChange }) {
 function Columns({ left, ring, buttons }) {
   return (
     <>
-      <div className="flex min-w-0 flex-1 flex-col justify-between pr-7 pl-[14px]">{left}</div>
-      <div className="flex w-[236px] shrink-0 flex-col items-center justify-between border-l border-separator px-5">
+      <div className="flex min-w-0 flex-1 flex-col justify-between pr-6 pl-5">{left}</div>
+      <div className="flex w-[200px] shrink-0 flex-col items-center justify-between border-l border-separator px-5">
         {ring}
         <div className="flex w-full gap-2">{buttons}</div>
       </div>
@@ -215,11 +214,11 @@ function NewSession({ state, draft, onDraft, onStart, onSound, titleRef }) {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <span className={LABEL}>Time</span>
-              <div className="flex gap-1.5">
-                <Presets minutes={minutes} onChoose={setMinutes} />
+              <div className="flex items-center justify-between">
+                <span className={LABEL}>Time</span>
                 <Minutes minutes={minutes} onChange={setMinutes} />
               </div>
+              <Presets minutes={minutes} onChoose={setMinutes} />
             </div>
             <SoundAlert on={state.sound} onChange={onSound} />
           </>
@@ -293,22 +292,13 @@ function CurrentSession({ state, onStart, onPause, onResume, onEnd, onSound }) {
   );
 }
 
-/** What the keyboard does here, at the right of the section's name. */
-const HINTS = {
-  idle: ["Enter", "to start"],
-  running: ["Space", "to pause"],
-  paused: ["Space", "to resume"],
-  done: ["Enter", "for a new session"],
-};
-
 /**
- * Focus, the timer that opens inside Spotlight like an application: a title, a
- * time and the sound alert, then the time left. `ref` hands it the keyboard
- * (`focus`), which `onClose` gives back to the search field; what is typed
- * while a session is shown is a search (`onType`). `draft`, `{ title, minutes }`,
- * is kept outside so that it is still there after Spotlight was closed.
+ * Focus, the timer on its page in the Lummo window: a title, a time and the
+ * sound alert, then the time left. Space pauses and resumes while the timer
+ * itself has the keyboard. `draft`, `{ title, minutes }`, is kept outside so
+ * that it is still there after another page was shown.
  */
-export const FocusPanel = forwardRef(function FocusPanel({ state, draft, onDraft, onClose, onType, onError }, ref) {
+export const FocusTimer = forwardRef(function FocusTimer({ state, draft, onDraft, onError }, ref) {
   const box = useRef(null);
   const title = useRef(null);
   const busy = useRef(false);
@@ -356,11 +346,6 @@ export const FocusPanel = forwardRef(function FocusPanel({ state, draft, onDraft
       e.preventDefault();
       return;
     }
-    if (e.key === "Escape") {
-      e.preventDefault();
-      onClose();
-      return;
-    }
     if (e.target !== box.current) return;
     if (e.key === " " && (phase === "running" || phase === "paused")) {
       e.preventDefault();
@@ -369,9 +354,6 @@ export const FocusPanel = forwardRef(function FocusPanel({ state, draft, onDraft
     } else if (e.key === "Enter" && phase === "done") {
       e.preventDefault();
       actions.onEnd();
-    } else if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      // not prevented: the key goes on to the search field
-      onType();
     }
   };
 
@@ -382,27 +364,17 @@ export const FocusPanel = forwardRef(function FocusPanel({ state, draft, onDraft
     if (!box.current.contains(document.activeElement)) takeKeyboard();
   };
 
-  const [cap, hint] = HINTS[phase];
   return (
     <motion.section
       ref={box}
       tabIndex={-1}
-      aria-label="Focus"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.1 }}
+      aria-label="Focus timer"
+      initial={false}
       onKeyDown={onKeyDown}
       onMouseDown={onMouseDown}
       style={COLOR}
-      className="flex flex-col gap-3 border-t border-separator pt-3 pb-2 outline-none"
+      className="rounded-[8px] bg-surface py-5 outline-none"
     >
-      <div className="flex h-6 shrink-0 items-center gap-2 pr-5 pl-[14px]">
-        <ResultIcon icon={{ type: "inbuilt", name: "focus" }} size={20} />
-        <span className="flex-1 text-[13px] font-medium text-label">Focus</span>
-        <kbd className="rounded-[3px] bg-fill-strong px-1.5 py-px font-sans text-[10px] font-medium text-label">{cap}</kbd>
-        <span className="-ml-0.5 text-[11px] text-secondary">{hint}</span>
-      </div>
       {state.session ? (
         <CurrentSession state={state} {...actions} />
       ) : (

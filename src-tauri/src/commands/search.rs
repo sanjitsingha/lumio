@@ -45,7 +45,6 @@ pub async fn execute_result(
     let engine = state.engine.clone();
     let keep_history = state.settings().spotlight.keep_history;
     let query: String = query.unwrap_or_default().chars().take(MAX_QUERY_CHARS).collect();
-    let stays = engine.opens_inside(&id);
     let outcome = tauri::async_runtime::spawn_blocking(move || engine.execute(&id, mode, &query, keep_history))
         .await
         .map_err(|e| AppError::Platform(format!("launch task failed: {e}")))?;
@@ -53,9 +52,7 @@ pub async fn execute_result(
         Ok(item) => {
             log::info!("opened {:?} “{}”", item.kind, item.title);
             analytics::result_opened(item.kind);
-            if !stays {
-                window_manager::hide_spotlight(&app);
-            }
+            window_manager::hide_spotlight(&app);
             Ok(())
         }
         Err(e) => {

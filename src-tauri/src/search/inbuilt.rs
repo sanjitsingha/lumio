@@ -1,5 +1,5 @@
 //! Applications that are part of Lummo. They are found like any other and
-//! open inside Spotlight, which stays open for them.
+//! open on their page in the Lummo window.
 
 use std::sync::Arc;
 
@@ -93,10 +93,6 @@ impl SearchProvider for InbuiltProvider {
 
     fn resolve(&self, local_id: &str) -> Option<SearchResult> {
         find(local_id).map(|app| self.to_result(app, app.id, 0.0))
-    }
-
-    fn opens_inside(&self) -> bool {
-        true
     }
 }
 
