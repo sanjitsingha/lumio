@@ -438,18 +438,18 @@ export function iconUrl(kind, key) {
 }
 
 /**
- * The gradient of the Lummo window's sidebar icons (public/settings-icons:
- * #505054 to #2E2E32 top to bottom), so quick actions and system commands look
- * like the app's own icons; corners a little rounder than theirs (rx 14 of 81).
+ * The solid gray of the Lummo window's sidebar icons (public/settings-icons),
+ * so quick actions and system commands look like the app's own icons; corners
+ * a little rounder than theirs (rx 14 of 81).
  */
-const TILE_GRADIENT = "linear-gradient(180deg, #505054 0%, #2E2E32 100%)";
+const TILE_BG = "#343438";
 const radius = (size) => Math.round(size * 0.22);
 
 function Tile({ Icon, size }) {
   return (
     <span
       className="flex items-center justify-center text-white shadow-control"
-      style={{ width: size, height: size, borderRadius: radius(size), background: TILE_GRADIENT }}
+      style={{ width: size, height: size, borderRadius: radius(size), background: TILE_BG }}
     >
       <Icon size={size * 0.62} strokeWidth={2} />
     </span>

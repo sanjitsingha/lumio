@@ -1,13 +1,7 @@
 <svg width="81" height="81" viewBox="0 0 81 81" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="81" height="81" rx="14" fill="url(#paint0_linear_notch)"/>
+<rect width="81" height="81" rx="14" fill="#5856D6"/>
 <path d="M19 15h43v11a10 10 0 0 1 -10 10H29a10 10 0 0 1 -10 -10Z" fill="#1C1C1E"/>
 <rect x="18" y="45" width="13" height="13" rx="3.5" fill="white"/>
 <rect x="34" y="45" width="13" height="13" rx="3.5" fill="white" fill-opacity="0.75"/>
 <rect x="50" y="45" width="13" height="13" rx="3.5" fill="white" fill-opacity="0.45"/>
-<defs>
-<linearGradient id="paint0_linear_notch" x1="40.5" y1="0" x2="40.5" y2="81" gradientUnits="userSpaceOnUse">
-<stop stop-color="#7D7AFF"/>
-<stop offset="1" stop-color="#5856D6"/>
-</linearGradient>
-</defs>
 </svg>

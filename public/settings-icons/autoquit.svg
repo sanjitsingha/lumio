@@ -1,0 +1,13 @@
+<svg width="81" height="81" viewBox="0 0 81 81" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="81" height="81" rx="14" fill="url(#paint0_linear_autoquit)"/>
+<g transform="translate(10.5 10.5) scale(2.5)" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 2v10"/>
+<path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_autoquit" x1="40.5" y1="0" x2="40.5" y2="81" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FF6B61"/>
+<stop offset="1" stop-color="#E0302A"/>
+</linearGradient>
+</defs>
+</svg>

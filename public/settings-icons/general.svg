@@ -1,5 +1,5 @@
 <svg width="81" height="81" viewBox="0 0 81 81" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="81" height="81" rx="14" fill="url(#paint0_linear_51_41)"/>
+<rect width="81" height="81" rx="14" fill="#343438"/>
 <g transform="translate(10.5 10.5) scale(2.5)" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <path d="M11 10.27 7 3.34"/>
 <path d="m11 13.73-4 6.93"/>
@@ -16,10 +16,4 @@
 <circle cx="12" cy="12" r="2"/>
 <circle cx="12" cy="12" r="8"/>
 </g>
-<defs>
-<linearGradient id="paint0_linear_51_41" x1="40.5" y1="0" x2="40.5" y2="81" gradientUnits="userSpaceOnUse">
-<stop stop-color="#505054"/>
-<stop offset="1" stop-color="#2E2E32"/>
-</linearGradient>
-</defs>
 </svg>

@@ -1,14 +1,8 @@
 <svg width="81" height="81" viewBox="0 0 81 81" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="81" height="81" rx="14" fill="url(#paint0_linear_51_45)"/>
+<rect width="81" height="81" rx="14" fill="#343438"/>
 <g transform="translate(2.1 2.1) scale(0.8)" fill="white">
 <circle cx="48" cy="48" r="30" fill="none" stroke="white" stroke-width="6"/>
 <path d="M48 48V63" stroke="white" stroke-width="6" stroke-linecap="round"/>
 <circle cx="48" cy="36" r="4.4"/>
 </g>
-<defs>
-<linearGradient id="paint0_linear_51_45" x1="40.5" y1="0" x2="40.5" y2="81" gradientUnits="userSpaceOnUse">
-<stop stop-color="#505054"/>
-<stop offset="1" stop-color="#2E2E32"/>
-</linearGradient>
-</defs>
 </svg>

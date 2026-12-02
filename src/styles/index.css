@@ -25,7 +25,7 @@
   --lm-danger: #ff3b30;
   --lm-success: #34c759;
   --lm-warning: #ff9500;
-  /* Spotlight's panel: the opaque gray under its gradient (.lm-panel-sheen) */
+  /* Spotlight's panel: a solid dark gray */
   --lm-panel: #222222;
   --lm-panel-border: #ffffff;
   /* Fades out within Spotlight's 36 px transparent margin (offset + blur + spread <= 36),
@@ -156,13 +156,6 @@ html[data-window="spotlight"] {
 }
 
 @layer components {
-  /* Spotlight's panel: soft light from the top, over an opaque dark gray */
-  .lm-panel-sheen {
-    background-image:
-      radial-gradient(ellipse 37% 175% at 43% 0%, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.055) 58%, rgba(255, 255, 255, 0) 100%),
-      linear-gradient(200deg, #292929 0%, #252525 45%, #171717 100%);
-  }
-
   .scroll-area {
     overflow-y: auto;
     scrollbar-width: thin;

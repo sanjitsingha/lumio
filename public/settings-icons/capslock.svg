@@ -1,5 +1,5 @@
 <svg width="81" height="81" viewBox="0 0 81 81" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="81" height="81" rx="14" fill="url(#paint0_linear_51_43)"/>
+<rect width="81" height="81" rx="14" fill="#343438"/>
 <g transform="translate(40.5 40.5) scale(1.25) translate(-41 -39)">
 <mask id="stroke0_51_43" fill="white">
 <path d="M39.502 20.6607C40.2963 19.7788 41.6802 19.7789 42.4746 20.6607L58.459 38.4088C59.618 39.6957 58.7045 41.7467 56.9727 41.7467H51.2949V49.3258H30.6816V41.7467H25.0039C23.2721 41.7467 22.3588 39.6957 23.5176 38.4088L39.502 20.6607Z"/>
@@ -7,10 +7,4 @@
 <path d="M39.502 20.6607C40.2963 19.7788 41.6802 19.7789 42.4746 20.6607L58.459 38.4088C59.618 39.6957 58.7045 41.7467 56.9727 41.7467H51.2949V49.3258H30.6816V41.7467H25.0039C23.2721 41.7467 22.3588 39.6957 23.5176 38.4088L39.502 20.6607Z" stroke-width="5" stroke="white" mask="url(#stroke0_51_43)"/>
 <rect x="31" y="55" width="21" height="3" fill="white"/>
 </g>
-<defs>
-<linearGradient id="paint0_linear_51_43" x1="40.5" y1="0" x2="40.5" y2="81" gradientUnits="userSpaceOnUse">
-<stop stop-color="#505054"/>
-<stop offset="1" stop-color="#2E2E32"/>
-</linearGradient>
-</defs>
 </svg>
