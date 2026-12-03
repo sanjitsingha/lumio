@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appStatus, clockName, durationName, durationOptions, timeOptions } from "../src/utils/autoQuit";
+import { HOUR_OPTIONS, appStatus, clockName, durationName, durationOptions, minuteOptions } from "../src/utils/autoQuit";
 
 const MIN = 60_000;
 const NOW = 1_800_000_000_000;
@@ -23,9 +23,10 @@ describe("auto quit", () => {
     expect(appStatus({ when: "away" }, { running: true, usedAt: NOW - 30 * MIN, openedAt: NOW - 60 * MIN }, NOW)).toBe("Open");
   });
 
-  it("offers every half hour of the day", () => {
-    expect(timeOptions(23 * 60).length).toBe(48);
-    expect(timeOptions(23 * 60 + 15).map((o) => o.value)).toContain(23 * 60 + 15);
-    expect(clockName(0)).toMatch(/12:00|0:00|00:00/);
+  it("writes times on the 24-hour clock, in hours and minutes", () => {
+    expect([0, 9 * 60 + 5, 23 * 60 + 30].map(clockName)).toEqual(["00:00", "09:05", "23:30"]);
+    expect(HOUR_OPTIONS.map((o) => o.label).slice(0, 2).concat(HOUR_OPTIONS.at(-1).label)).toEqual(["00", "01", "23"]);
+    expect(minuteOptions(0).map((o) => o.label)).toEqual(["00", "05", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55"]);
+    expect(minuteOptions(7).map((o) => o.value)).toContain(7);
   });
 });

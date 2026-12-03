@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
-import { Plus, Search, X } from "lucide-react";
-import { Group, Select } from "../../common/controls";
+import { Clock, Plus, Search, X } from "lucide-react";
+import { Group, Select, placeMenu } from "../../common/controls";
 import { PANES, PaneIcon } from "../Sidebar";
 import { ResultIcon } from "../../spotlight/ResultIcon";
 import { useSettings, useUpdateSettings } from "../../../hooks/useSettings";
 import { api } from "../../../services/tauri";
-import { DEFAULT_RULE, appStatus, durationOptions, timeOptions } from "../../../utils/autoQuit";
+import { DEFAULT_RULE, HOUR_OPTIONS, appStatus, clockName, durationOptions, minuteOptions } from "../../../utils/autoQuit";
+import { cx } from "../../../utils/cx";
 
 const WHEN = [
   { value: "unused", label: "Not used for" },
@@ -65,8 +66,207 @@ function useStatus(rules) {
   return { status, now };
 }
 
+/** The time now, in minutes after midnight: where "At" starts. */
+const nowOfDay = () => {
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes();
+};
+
+const ROW = 32;
+const ROWS_SHOWN = 5;
+
+/** How far a touchpad moves for one step; a mouse wheel's notch is always one. */
+const WHEEL_STEP = 40;
+
+/**
+ * One column of the time picker: the chosen value sits in the middle band.
+ * The wheel and the touchpad move it one value at a time, as do ↑ and ↓.
+ */
+function Wheel({ label, options, value, onChange }) {
+  const list = useRef(null);
+  const index = Math.max(0, options.findIndex((o) => o.value === value));
+  // the chosen value in the middle, also as soon as the column opens
+  useLayoutEffect(() => {
+    list.current?.scrollTo({ top: index * ROW, behavior: list.current.dataset.ready ? "smooth" : "instant" });
+    if (list.current) list.current.dataset.ready = "1";
+  }, [index]);
+  const step = (delta) => onChange(options[Math.min(options.length - 1, Math.max(0, index + delta))].value);
+  // the wheel handler is added once; it steps from the latest value
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useEffect(() => {
+    const el = list.current;
+    let pending = 0;
+    const onWheel = (e) => {
+      e.preventDefault();
+      // a mouse wheel's notch is one step, however far the system would scroll for it
+      if (e.deltaMode !== 0 || Math.abs(e.deltaY) >= 50) {
+        stepRef.current(Math.sign(e.deltaY));
+        return;
+      }
+      pending += e.deltaY;
+      while (Math.abs(pending) >= WHEEL_STEP) {
+        stepRef.current(Math.sign(pending));
+        pending -= Math.sign(pending) * WHEEL_STEP;
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+  return (
+    <div className="flex flex-1 flex-col items-center">
+      <div className="mb-1 text-[11px] text-secondary">{label}</div>
+      <div
+        ref={list}
+        role="listbox"
+        aria-label={label}
+        tabIndex={0}
+        onKeyDown={(e) => {
+          const delta = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+          if (delta) {
+            e.preventDefault();
+            step(delta);
+          }
+        }}
+        style={{ height: ROW * ROWS_SHOWN, paddingBlock: ROW * Math.floor(ROWS_SHOWN / 2) }}
+        className="w-full overflow-hidden rounded-[6px] outline-none"
+      >
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="option"
+            aria-selected={o.value === value}
+            onClick={() => onChange(o.value)}
+            style={{ height: ROW }}
+            className={cx(
+              "relative z-10 block w-full text-center tabular-nums",
+              o.value === value ? "text-[16px] font-semibold text-label" : "text-[14px] text-secondary hover:text-label",
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A time of day on the 24-hour clock (`value`, minutes after midnight): a
+ * button showing it, which opens a picker like a date picker's: the time
+ * large, hours and minutes in two columns, Cancel and Set.
+ */
+function TimePicker({ label, value, onChange }) {
+  const button = useRef(null);
+  const panel = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState(null);
+  // what is chosen in the picker, until Set
+  const [draft, setDraft] = useState(value);
+  const hour = Math.floor(draft / 60);
+  const minute = draft % 60;
+
+  useLayoutEffect(() => {
+    if (open) setPlace(placeMenu(button.current, panel.current));
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = () => setOpen(false);
+    const onPress = (e) => !panel.current?.contains(e.target) && !button.current?.contains(e.target) && close();
+    const onKey = (e) => {
+      if (e.key === "Escape") close();
+      if (e.key === "Enter") {
+        onChange(draft);
+        close();
+      }
+    };
+    const onScroll = (e) => !panel.current?.contains(e.target) && close();
+    document.addEventListener("pointerdown", onPress);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("pointerdown", onPress);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("blur", close);
+    };
+  }, [open, draft, onChange]);
+
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => {
+          setDraft(value);
+          setPlace(null);
+          setOpen((o) => !o);
+        }}
+        className={`${SELECT} flex w-[112px] shrink-0 items-center gap-1.5 text-[12.5px] text-label`}
+      >
+        <Clock size={13} className="shrink-0 text-secondary" aria-hidden />
+        <span className="flex-1 text-left tabular-nums">{clockName(value)}</span>
+      </button>
+      {open &&
+        createPortal(
+          <motion.div
+            ref={panel}
+            role="dialog"
+            aria-label={label}
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.12 }}
+            style={place ?? { left: 0, top: 0, visibility: "hidden" }}
+            className="fixed z-50 w-[220px] rounded-[10px] border-[0.5px] border-separator-strong bg-raised shadow-panel"
+          >
+            <div className="flex items-center justify-between border-b-[0.5px] border-separator px-4 py-3">
+              <span className="text-[11.5px] text-secondary">Quit at</span>
+              <span className="text-[22px] font-semibold tabular-nums text-label">{clockName(draft)}</span>
+            </div>
+            <div className="relative flex gap-2 px-3 pt-2 pb-1">
+              {/* the band the chosen values sit in */}
+              <div
+                aria-hidden
+                style={{ top: 8 + 20 + ROW * Math.floor(ROWS_SHOWN / 2), height: ROW }}
+                className="pointer-events-none absolute inset-x-3 rounded-[6px] bg-fill-strong"
+              />
+              <Wheel label="Hour" options={HOUR_OPTIONS} value={hour} onChange={(h) => setDraft(h * 60 + minute)} />
+              <div aria-hidden style={{ marginTop: 20 + ROW * Math.floor(ROWS_SHOWN / 2), height: ROW }} className="relative z-10 flex items-center text-[16px] font-semibold text-label">
+                :
+              </div>
+              <Wheel label="Minute" options={minuteOptions(minute)} value={minute} onChange={(m) => setDraft(hour * 60 + m)} />
+            </div>
+            <div className="flex justify-end gap-2 border-t-[0.5px] border-separator px-3 py-2.5">
+              <button type="button" onClick={() => setOpen(false)} className="h-[26px] rounded-[5px] px-3 text-[12.5px] text-label hover:bg-fill-strong">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(draft);
+                  setOpen(false);
+                }}
+                className="h-[26px] rounded-[5px] bg-accent px-3.5 text-[12.5px] font-medium text-on-accent hover:brightness-110"
+              >
+                Set
+              </button>
+            </div>
+          </motion.div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
 function RuleRow({ rule, app, status, now, onChange, onRemove }) {
   const name = app?.name ?? rule.app.replace(/\.desktop$/, "");
+  const at = rule.at ?? DEFAULT_RULE.at;
   return (
     <div className="flex min-h-[52px] items-center gap-3 px-3.5 py-2">
       <span className="flex size-6 shrink-0 items-center justify-center">
@@ -76,16 +276,10 @@ function RuleRow({ rule, app, status, now, onChange, onRemove }) {
         <div className="truncate text-[13px] text-label">{name}</div>
         <div className="truncate text-[11.5px] leading-[15px] text-secondary">{appStatus(rule, status, now)}</div>
       </div>
-      <Select label={`When to quit ${name}`} value={rule.when} options={WHEN} onChange={(when) => onChange({ ...rule, when })} buttonClassName={`${SELECT} w-[124px]`} />
+      <Select label={`When to quit ${name}`} value={rule.when} options={WHEN} onChange={(when) => onChange(when === "at" ? { ...rule, when, at: nowOfDay() } : { ...rule, when })} buttonClassName={`${SELECT} w-[124px]`} />
       {/* the time, after the condition */}
       {rule.when === "at" ? (
-        <Select
-          label={`When to quit ${name}`}
-          value={rule.at ?? DEFAULT_RULE.at}
-          options={timeOptions(rule.at ?? DEFAULT_RULE.at)}
-          onChange={(at) => onChange({ ...rule, at })}
-          buttonClassName={`${SELECT} w-[112px]`}
-        />
+        <TimePicker label={`Time to quit ${name}`} value={at} onChange={(next) => onChange({ ...rule, at: next })} />
       ) : (
         <Select
           label={`How long for ${name}`}
@@ -126,7 +320,7 @@ function AppPicker({ apps, onPick, onClose }) {
       transition={{ duration: 0.12 }}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
       onKeyDown={(e) => e.key === "Escape" && onClose()}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-6"
     >
       <motion.div
         role="dialog"
@@ -217,7 +411,7 @@ export default function AutoQuitPane() {
   return (
     <div>
       <Header />
-      <div className="mb-1.5 flex items-center justify-between gap-3 px-1">
+      <div className="mb-3 flex items-center justify-between gap-3 px-1">
         <h3 className="text-[12px] text-secondary">Quit apps automatically</h3>
         <button
           type="button"
@@ -262,7 +456,7 @@ export default function AutoQuitPane() {
         />
       )}
       <p className="-mt-3 px-1 text-[11.5px] leading-[16px] font-light text-secondary">
-        Lummo never quits an app while you are using it. It asks the app to quit, as logging out does, so an app that keeps unsaved work only in memory may lose it.
+        Lummo waits until you leave an app before it quits it for not being used or being open too long; when you are away, or at the time you set, it quits it right then. It asks the app to quit, as logging out does, so an app that keeps unsaved work only in memory may lose it.
       </p>
     </div>
   );

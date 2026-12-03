@@ -1,7 +1,7 @@
 //! Auto Quit: quits the applications chosen in Settings → Auto Quit once they
-//! were not used, or were open, for as long as each rule says. An app is only
-//! ever quit while none of its windows has the keyboard: never under the
-//! user's hands.
+//! were not used, or were open, for as long as each rule says, once the user
+//! is away, or at a time of day. "Not used for" and "Open for" wait until none
+//! of the app's windows has the keyboard; a time of day is kept to the minute.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -92,11 +92,12 @@ fn decide(tracker: &mut Tracker, rules: &[AutoQuitRule], windows: &[OpenWindow],
         let quit = match rule.when {
             // nobody is there to be disturbed
             QuitWhen::Away => now.idle_ms.is_some_and(|idle| idle >= time),
+            // a time of day is meant to the minute, also for the app in use
+            QuitWhen::At => tracker.pending.remove(&rule.app),
             // the others never under the user's hands
             _ if focused => false,
             QuitWhen::Unused => now.ms.saturating_sub(seen.used) >= time,
             QuitWhen::Open => now.ms.saturating_sub(seen.opened) >= time,
-            QuitWhen::At => tracker.pending.remove(&rule.app),
         };
         if quit {
             due.push(rule.app.clone());
@@ -271,10 +272,10 @@ mod tests {
         let mut t = Tracker::default();
         let rules = [AutoQuitRule { at: 23 * 60, ..rule("mail.desktop", QuitWhen::At, 0) }];
         let (left, used) = ([window("mail.desktop", false)], [window("mail.desktop", true)]);
-        assert!(decide(&mut t, &rules, &left, &clock(22, 59, None)).is_empty());
-        // in use when it is time: quit once it is left
-        assert!(decide(&mut t, &rules, &used, &clock(23, 0, None)).is_empty());
-        assert_eq!(decide(&mut t, &rules, &left, &clock(23, 5, None)), ["mail.desktop"]);
+        assert!(decide(&mut t, &rules, &used, &clock(22, 59, None)).is_empty());
+        // on time, even while it is in use
+        assert_eq!(decide(&mut t, &rules, &used, &clock(23, 0, None)), ["mail.desktop"]);
+        assert!(decide(&mut t, &rules, &left, &clock(23, 5, None)).is_empty());
         // opened again later that night: not again until the next day
         t.quit.clear();
         assert!(decide(&mut t, &rules, &left, &clock(23, 30, None)).is_empty());

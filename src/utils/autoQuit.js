@@ -28,21 +28,25 @@ function ago(ms, now) {
   return `${Math.floor(minutes / 60)} h ago`;
 }
 
-const timeOfDay = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-/** "11:00 PM": `minutes` after midnight, as the system writes times. */
-export const clockName = (minutes) => timeOfDay(new Date(2026, 0, 1, Math.floor(minutes / 60), minutes % 60).getTime());
+const two = (n) => String(n).padStart(2, "0");
 
-/** Every half hour of the day, and the chosen time if it is between them. */
-export function timeOptions(current) {
-  const times = Array.from({ length: 48 }, (_, i) => i * 30);
-  if (!times.includes(current)) times.push(current);
-  return times.sort((a, b) => a - b).map((m) => ({ value: m, label: clockName(m) }));
+/** "23:00": `minutes` after midnight, on the 24-hour clock. */
+export const clockName = (minutes) => `${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
+
+/** The hours of the day, 00 to 23. */
+export const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => ({ value: h, label: two(h) }));
+
+/** Every five minutes of an hour, and the chosen minute if it is between them. */
+export function minuteOptions(current) {
+  const minutes = Array.from({ length: 12 }, (_, i) => i * 5);
+  if (!minutes.includes(current)) minutes.push(current);
+  return minutes.sort((a, b) => a - b).map((m) => ({ value: m, label: two(m) }));
 }
 
 /** What the page says of an app under its name. */
 export function appStatus(rule, status, now = Date.now()) {
-  if (!status?.running) return status?.quitAt ? `Quit at ${timeOfDay(status.quitAt)}` : "Not open";
+  if (!status?.running) return status?.quitAt ? `Quit at ${clockName(new Date(status.quitAt).getHours() * 60 + new Date(status.quitAt).getMinutes())}` : "Not open";
   if (rule.when === "at") return `Open · quits at ${clockName(rule.at ?? 23 * 60)}`;
   if (now - status.usedAt < IN_USE_MS) return "Open · in use";
   if (rule.when === "away") return "Open";
