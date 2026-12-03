@@ -207,7 +207,7 @@ export default function AutoQuitPane() {
       <div>
         <Header />
         <Group title="Quit apps automatically">
-          <div className="px-3.5 py-3 text-[12.5px] text-secondary">Auto Quit works on Linux for now. It is coming to Windows.</div>
+          <div className="px-3.5 py-3 text-[12.5px] text-secondary">Auto Quit is not available on this system.</div>
         </Group>
       </div>
     );

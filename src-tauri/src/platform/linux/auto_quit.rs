@@ -24,8 +24,9 @@ pub struct OpenWindow {
     pub sandbox: Option<String>,
 }
 
-/// Every open window; None when Gala cannot be asked.
-pub fn windows() -> Option<Vec<OpenWindow>> {
+/// Every open window; None when Gala cannot be asked. Gala names each
+/// window's app itself, so the apps with a rule are not needed.
+pub fn windows(_apps: &[String]) -> Option<Vec<OpenWindow>> {
     let bus = gala::session_bus().ok()?;
     let reply = bus
         .call_sync(
@@ -242,6 +243,6 @@ mod tests {
     #[test]
     #[ignore = "reads the real session"]
     fn lists_the_open_windows() {
-        println!("{:#?}", windows());
+        println!("{:#?}", windows(&[]));
     }
 }

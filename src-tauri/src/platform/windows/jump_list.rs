@@ -286,7 +286,7 @@ fn read_text(get: impl FnOnce(&mut [u16]) -> windows::core::Result<()>) -> Strin
     String::from_utf16_lossy(&buf[..len])
 }
 
-fn string_property(store: &IPropertyStore, key: &PROPERTYKEY) -> Option<String> {
+pub(super) fn string_property(store: &IPropertyStore, key: &PROPERTYKEY) -> Option<String> {
     unsafe {
         let mut value: PROPVARIANT = store.GetValue(key).ok()?;
         let text = PropVariantToStringAlloc(&value).ok().map(|raw| {

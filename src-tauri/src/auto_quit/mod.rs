@@ -130,7 +130,8 @@ fn check(app: &AppHandle) {
         return;
     }
     // nothing is decided on a window list that could not be read
-    let Some(windows) = platform::windows() else { return };
+    let apps: Vec<String> = rules.iter().map(|r| r.app.clone()).collect();
+    let Some(windows) = platform::windows(&apps) else { return };
     let now = Now { ms: now_ms(), idle_ms: platform::idle_ms(), local: platform::local_minutes() };
     for app_id in decide(tracker, &rules, &windows, &now) {
         let rule = rules.iter().find(|r| r.app == app_id).expect("decided from the rules");
@@ -205,8 +206,6 @@ mod tests {
         AutoQuitRule { app: app.into(), when, minutes, at: 23 * 60 }
     }
 
-    // Windows' OpenWindow has no other fields
-    #[allow(clippy::needless_update)]
     fn window(app: &str, focused: bool) -> OpenWindow {
         OpenWindow { app_id: app.into(), focused, ..Default::default() }
     }
