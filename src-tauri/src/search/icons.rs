@@ -1,7 +1,7 @@
 //! `lummo-icon://localhost/app/<hex key>` serves application icons to the
-//! webview, and `/file/<hex path>` the system's icon for a file's type. Only
-//! indexed applications and files can be requested, so the protocol never
-//! exposes arbitrary files.
+//! webview, `/file/<hex path>` the system's icon for a file's type and
+//! `/folder/<hex path>` its folder icon. Only indexed applications, files and
+//! folders can be requested, so the protocol never exposes arbitrary files.
 
 use tauri::http::{header, Response, StatusCode};
 
@@ -16,6 +16,7 @@ pub fn respond(engine: &SearchEngine, path: &str) -> Response<Vec<u8>> {
     let icon = unhex_key(key).and_then(|key| match kind {
         "app" => engine.apps.icon(&key),
         "file" => engine.files.icon(&key),
+        "folder" => engine.files.folder_icon(&key),
         _ => None,
     });
     let body = match icon {

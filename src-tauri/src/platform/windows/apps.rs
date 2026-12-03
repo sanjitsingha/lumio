@@ -95,6 +95,12 @@ pub fn file_icon(path: &Path) -> AppIcon {
     png.map(|png| AppIcon::Png(Arc::new(png))).unwrap_or(AppIcon::None)
 }
 
+/// The icon Explorer shows for a folder: the yellow folder, or the folder's
+/// own (Downloads, Pictures, one set in its desktop.ini).
+pub fn folder_icon(path: &Path) -> AppIcon {
+    file_icon(path)
+}
+
 /// Explorer's thumbnail of a file (a photo's picture, a video's or PDF's first
 /// page) as straight RGBA, at most about `size` px on its longer side. `None`
 /// for files without one, which Explorer shows with their type's icon.
@@ -123,10 +129,23 @@ fn executable_keyword(parsing: &str) -> Option<String> {
     (!stem.is_empty()).then(|| stem.to_lowercase())
 }
 
-/// Renders the shell icon at 64 px and encodes it as PNG.
+/// Renders the shell icon at 64 px and encodes it as PNG. While one thread
+/// draws an icon for the first time the shell tells the others asking for it
+/// (several folders in one search) that it is not ready, so they ask again.
 fn icon_png(item: &IShellItem) -> Option<Vec<u8>> {
+    const E_PENDING: windows::core::HRESULT = windows::core::HRESULT(0x8000_000A_u32 as i32);
     let factory: IShellItemImageFactory = item.cast().ok()?;
-    let bitmap = unsafe { factory.GetImage(SIZE { cx: 64, cy: 64 }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()? };
+    let mut tries = 0;
+    let bitmap = loop {
+        match unsafe { factory.GetImage(SIZE { cx: 64, cy: 64 }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK) } {
+            Ok(bitmap) => break bitmap,
+            Err(e) if e.code() == E_PENDING && tries < 50 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(_) => return None,
+        }
+    };
     let pixels = bitmap_rgba(bitmap);
     unsafe {
         let _ = DeleteObject(HGDIOBJ(bitmap.0));
@@ -201,5 +220,24 @@ mod tests {
             assert!(png.starts_with(b"\x89PNG"));
         }
         assert!(matches!(file_icon(&tmp.path().join("missing.pdf")), AppIcon::None));
+    }
+
+    #[test]
+    fn folders_get_explorers_folder_icon_even_many_at_once() {
+        // Spotlight asks for each result's icon on its own thread; the first
+        // time, the shell answers all but one of them that it is not ready.
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs: Vec<_> = (0..12)
+            .map(|i| {
+                let dir = tmp.path().join(format!("Backup {i}.zip")); // a folder, whatever its name says
+                std::fs::create_dir(&dir).unwrap();
+                dir
+            })
+            .collect();
+        let drawing: Vec<_> = dirs.into_iter().map(|dir| std::thread::spawn(move || folder_icon(&dir))).collect();
+        for icon in drawing {
+            let AppIcon::Png(png) = icon.join().unwrap() else { panic!("no folder icon") };
+            assert!(png.starts_with(b"\x89PNG"));
+        }
     }
 }

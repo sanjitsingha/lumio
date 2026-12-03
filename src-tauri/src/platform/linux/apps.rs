@@ -77,6 +77,21 @@ pub fn file_icon(path: &Path) -> AppIcon {
     names.iter().find_map(|name| icons.lookup(name, 64, 1)).map(AppIcon::File).unwrap_or(AppIcon::None)
 }
 
+/// The icon theme's folder as the file manager shows it: `folder`, or the
+/// special ones GIO names for home, Desktop, Downloads, Pictures and so on.
+pub fn folder_icon(path: &Path) -> AppIcon {
+    let mut names: Vec<String> = gio::File::for_path(path)
+        .query_info("standard::icon", gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE)
+        .ok()
+        .and_then(|info| info.icon())
+        .and_then(|icon| icon.downcast::<gio::ThemedIcon>().ok())
+        .map(|icon| icon.names().iter().map(|n| n.to_string()).collect())
+        .unwrap_or_default();
+    names.push("folder".into());
+    let icons = IconResolver::new(&icon_theme_name(), &icon_base_dirs());
+    names.iter().find_map(|name| icons.lookup(name, 64, 1)).map(AppIcon::File).unwrap_or(AppIcon::None)
+}
+
 fn collect_desktop_files(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>, depth: usize) {
     let Ok(reader) = std::fs::read_dir(dir) else { return };
     for item in reader.flatten() {

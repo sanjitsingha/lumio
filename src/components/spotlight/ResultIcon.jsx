@@ -432,7 +432,7 @@ const FILES = {
 
 const isWindows = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
 
-/** `kind` is `app` or `file`, the routes of the backend's icon protocol. */
+/** `kind` is `app`, `file` or `folder`, the routes of the backend's icon protocol. */
 export function iconUrl(kind, key) {
   return isWindows ? `http://lummo-icon.localhost/${kind}/${key}` : `lummo-icon://localhost/${kind}/${key}`;
 }
@@ -485,16 +485,15 @@ export function ResultIcon({ icon, size = 40 }) {
     return <Icon size={Math.round(size * 0.8)} strokeWidth={1.75} className="text-white" aria-hidden />;
   }
 
-  // apps and files get the system's icon; the glyphs below are the fallback
-  if ((icon.type === "app" || icon.type === "file") && icon.key && !failed) {
+  // apps, files and folders get the system's icon; the glyphs below are the fallback
+  if ((icon.type === "app" || icon.type === "file" || icon.type === "folder") && icon.key && !failed) {
     return <SystemIcon src={iconUrl(icon.type, icon.key)} size={size} onError={() => setFailed(true)} />;
   }
   if (icon.type === "lummo") return <SystemIcon src="/app-icon.png" size={size} />;
   if (icon.type === "inbuilt") return <SystemIcon src={`/inbuilt/${icon.name}.svg`} size={size} />;
-  if (icon.type === "symbol" && icon.name === "folder") {
-    return (
-      <Folder size={glyph} strokeWidth={1.2} fill="color-mix(in srgb, #5AC8FA 70%, transparent)" color="#2E9BE6" />
-    );
+  if (icon.type === "folder" || (icon.type === "symbol" && icon.name === "folder")) {
+    const [fill, line] = isWindows ? ["#FFCA28", "#E0A800"] : ["#5AC8FA", "#2E9BE6"];
+    return <Folder size={glyph} strokeWidth={1.2} fill={`color-mix(in srgb, ${fill} 70%, transparent)`} color={line} />;
   }
   if (icon.type === "file") {
     const { Icon, tint } = FILES[icon.category] || FILES.generic;

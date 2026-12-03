@@ -56,6 +56,9 @@ pub enum ResultIcon {
     /// The system's icon for the file's type, served at `/file/<key>`; the
     /// glyph for `category` (document, image, ...) stands in when there is none.
     File { category: &'static str, extension: String, key: String },
+    /// The system's folder icon (Explorer's yellow folder, the icon theme's on
+    /// Linux), served at `/folder/<key>`; a drawn folder stands in when there is none.
+    Folder { key: String },
 }
 
 #[derive(Debug, Clone, Serialize)]

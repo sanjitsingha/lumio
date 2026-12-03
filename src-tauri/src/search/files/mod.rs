@@ -150,16 +150,29 @@ impl FileIndex {
     /// Icon for the `lummo-icon` protocol. Only indexed files are handed to
     /// the system to draw; a type drawn before is answered from the cache.
     pub fn icon(&self, path: &str) -> Option<AppIcon> {
-        let key = icon_key(Path::new(path));
+        self.system_icon(icon_key(Path::new(path)), path, false)
+    }
+
+    /// The system's icon for an indexed folder, as the file manager shows it
+    /// (Downloads and Pictures have their own), cached by path.
+    pub fn folder_icon(&self, path: &str) -> Option<AppIcon> {
+        self.system_icon(format!("folder:{path}"), path, true)
+    }
+
+    fn system_icon(&self, key: String, path: &str, folder: bool) -> Option<AppIcon> {
         if let Some(icon) = self.icons.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
             return Some(icon.clone());
         }
         let is_dir = self.data.read().unwrap_or_else(|e| e.into_inner()).lookup(path)?;
-        if is_dir {
+        if is_dir != folder {
             return None;
         }
-        let icon = platform::apps::file_icon(Path::new(path));
-        // a failure may be this file's alone (deleted, unreadable), so it is not remembered
+        let icon = if folder {
+            platform::apps::folder_icon(Path::new(path))
+        } else {
+            platform::apps::file_icon(Path::new(path))
+        };
+        // a failure may be this item's alone (deleted, unreadable), so it is not remembered
         if !matches!(icon, AppIcon::None) {
             let mut icons = self.icons.lock().unwrap_or_else(|e| e.into_inner());
             if icons.len() >= MAX_CACHED_ICONS {
@@ -390,7 +403,7 @@ impl FileIndex {
             title: name,
             subtitle: parent,
             icon: if is_dir {
-                ResultIcon::Symbol { name: "folder".into() }
+                ResultIcon::Folder { key: hex_key(path) }
             } else {
                 ResultIcon::File { category: file_category(&ext), extension: ext.to_lowercase(), key: hex_key(path) }
             },
@@ -499,5 +512,26 @@ mod tests {
         let outside = tmp.path().join("not-indexed.pdf");
         std::fs::write(&outside, b"%PDF").unwrap();
         assert!(index.icon(&outside.to_string_lossy()).is_none());
+    }
+
+    #[test]
+    fn indexed_folders_get_the_systems_folder_icon() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("root");
+        let folder = root.join("Backup.zip"); // a folder, whatever its name says
+        let file = root.join("notes.txt");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(&file, b"x").unwrap();
+        let index = FileIndex::new(tmp.path().join("cache.bin"), None);
+        let config = IndexConfig { roots: vec![root.clone()], exclusions: vec![], include_hidden: false, max_entries: 100, max_depth: 4 };
+        *index.data.write().unwrap() = IndexData::build(&config, &|| false);
+
+        let (folder, file) = (folder.to_string_lossy(), file.to_string_lossy());
+        assert_eq!(index.result_for(&folder, true, 1.0).icon, ResultIcon::Folder { key: hex_key(&folder) });
+        assert!(matches!(index.folder_icon(&folder), Some(icon) if !matches!(icon, AppIcon::None)));
+        // each route serves only its own kind, and nothing outside the index
+        assert!(index.folder_icon(&file).is_none());
+        assert!(index.icon(&folder).is_none());
+        assert!(index.folder_icon(&tmp.path().to_string_lossy()).is_none());
     }
 }
