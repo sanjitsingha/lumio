@@ -7,6 +7,12 @@ pub const SPOTLIGHT_HIDING: &str = "lummo://spotlight-hiding";
 pub const SPOTLIGHT_HIDDEN: &str = "lummo://spotlight-hidden";
 /// The focus session changed (its whole state).
 pub const FOCUS_CHANGED: &str = "lummo://focus-changed";
+/// Download Any's tools or downloads changed (its whole state).
+pub const DOWNLOAD_ANY_CHANGED: &str = "lummo://download-any-changed";
+/// A link was opened in Download Any from Spotlight; its page takes it (`take_download_link`).
+pub const DOWNLOAD_ANY_LINK: &str = "lummo://download-any-link";
+/// A snippet was added, changed or deleted (the whole list).
+pub const SNIPPETS_CHANGED: &str = "lummo://snippets-changed";
 pub const NAVIGATE: &str = "lummo://navigate";
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub const APPEARANCE_CHANGED: &str = "lummo://appearance-changed";

@@ -9,6 +9,7 @@ pub mod browser;
 pub mod capslock;
 pub mod caret;
 pub mod cursor;
+pub mod file_dialog;
 pub mod desktop_entry;
 pub mod gala;
 pub mod icon_theme;

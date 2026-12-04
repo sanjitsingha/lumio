@@ -64,6 +64,43 @@ export const api = {
   endFocus: () => invoke("end_focus"),
   setFocusSound: (on) => invoke("set_focus_sound", { on }),
 
+  // Download Any; most return its whole state:
+  // `{ ready, missing: [{ name, megabytes }], setup: { state, … }, jobs: [...], folder }`
+  getDownloadAny: () => invoke("get_download_any"),
+  setUpDownloadAny: () => invoke("set_up_download_any"),
+  /** `{ id, title, channel, duration, preview, choices: [{ id, kind, label, detail, size, ext }] }` */
+  lookUpVideo: (url) => invoke("look_up_video", { url }),
+  startDownload: (videoId, choiceId) => invoke("start_download", { videoId, choiceId }),
+  cancelDownload: (id) => invoke("cancel_download", { id }),
+  /** `id` null: every finished one. */
+  clearDownload: (id = null) => invoke("clear_download", { id }),
+  revealDownload: (id) => invoke("reveal_download", { id }),
+  openDownload: (id) => invoke("open_download", { id }),
+  /** The system's folder picker; the new state, or the same when the user cancels. */
+  chooseDownloadFolder: () => invoke("choose_download_folder"),
+  /** The link opened in Download Any from Spotlight, once; null when there is none. */
+  takeDownloadLink: () => invoke("take_download_link"),
+
+  // Super Snippet. A snippet is `{ id, name, text, keyword, tags, pinned, useCount, lastUsedAt, createdAt, updatedAt }`;
+  // a draft `{ id (none for a new one), name, text, keyword, tags }`.
+  getSnippets: () => invoke("get_snippets"),
+  /** `{ errors: [{ field, message }], warnings: [...] }`; `field` is "name", "text" or "keyword". */
+  checkSnippet: (draft) => invoke("check_snippet", { draft }),
+  saveSnippet: (draft) => invoke("save_snippet", { draft }),
+  deleteSnippet: (id) => invoke("delete_snippet", { id }),
+  pinSnippet: (id, pinned) => invoke("pin_snippet", { id, pinned }),
+  duplicateSnippet: (id) => invoke("duplicate_snippet", { id }),
+  /**
+   * `{ rendered: { text, cursorFromEnd, fields: [{ key, label, default, options }], unknown }, error }`;
+   * `values` are those typed for its arguments so far, by key.
+   */
+  previewSnippet: (text, name = null, values = null) => invoke("preview_snippet", { text, name, values }),
+  copySnippet: (id, values = {}) => invoke("copy_snippet", { id, values }),
+  /** The system's open dialog; `{ imported, skipped, invalid, keywordDropped }`, or null when the user cancels. */
+  importSnippets: () => invoke("import_snippets"),
+  /** The system's save dialog; `{ count, fileName }`, or null when the user cancels. `ids` null: all of them. */
+  exportSnippets: (ids = null) => invoke("export_snippets", { ids }),
+
   // AI
   connectAi: (provider, key) => invoke("connect_ai", { provider, key }),
   testAi: (provider) => invoke("test_ai", { provider }),

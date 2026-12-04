@@ -57,6 +57,8 @@ reqwest = { version = "0.13", default-features = false, features = ["native-tls"
 # Schannel (Windows' own TLS and certificate store) instead of rustls/ring
 tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy", "zip"] }
 png = "0.17"
+# Download Any unpacks the FFmpeg it downloads (zip and zlib-rs are already in the tree)
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 windows = { version = "0.62", features = [
   # Open at login from the Microsoft Store package (StartupTask)
   "ApplicationModel",

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-copy-snippet"
+description = "Enables the copy_snippet command without any pre-configured scope."
+commands.allow = ["copy_snippet"]
+
+[[permission]]
+identifier = "deny-copy-snippet"
+description = "Denies the copy_snippet command without any pre-configured scope."
+commands.deny = ["copy_snippet"]

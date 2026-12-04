@@ -11,6 +11,9 @@ export const EVENTS = {
   updateStatus: "lummo://update-status",
   notice: "lummo://notice",
   focusChanged: "lummo://focus-changed",
+  downloadAnyChanged: "lummo://download-any-changed",
+  downloadAnyLink: "lummo://download-any-link",
+  snippetsChanged: "lummo://snippets-changed",
 };
 
 /** Subscribes and returns a synchronous unsubscribe function (safe in effects). */

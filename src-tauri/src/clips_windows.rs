@@ -460,6 +460,29 @@ pub fn copy_image_file(app: &AppHandle, path: &Path) -> Result<(), String> {
     state.put(&image_formats(png, width, height, &rgba))
 }
 
+/// The text on the clipboard now; none when it holds no text.
+pub fn current_text(_app: &AppHandle) -> Option<String> {
+    let _open = OpenClipboardGuard::open(None)?;
+    read_text()
+}
+
+/// The text of a copy in the history, `0` the newest; none when that copy is not text.
+pub fn history_text(app: &AppHandle, index: usize) -> Option<String> {
+    let state = app.try_state::<ClipState>()?;
+    let history = state.lock();
+    let entry = history.entries.get(index)?;
+    match &entry.payload {
+        Payload::Text(text) => Some(text.clone()),
+        Payload::Image(_) | Payload::Files(_) => None,
+    }
+}
+
+/// Puts text on the clipboard: a copy like any other, which joins the history.
+pub fn put_text(app: &AppHandle, text: &str) -> Result<(), String> {
+    let state = app.try_state::<ClipState>().ok_or("The clipboard is not available.")?;
+    write(&[(u32::from(CF_UNICODETEXT.0), utf16_nul(text))], HWND(state.owner as *mut c_void))
+}
+
 /// `lummo-icon://localhost/clip/<id>`: only what is in the history can be asked for.
 pub fn respond(app: &AppHandle, id: &str) -> Response<Vec<u8>> {
     screenshots::image_response(thumbnail(app, id))

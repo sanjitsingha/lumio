@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-download-any"
+description = "Enables the get_download_any command without any pre-configured scope."
+commands.allow = ["get_download_any"]
+
+[[permission]]
+identifier = "deny-get-download-any"
+description = "Denies the get_download_any command without any pre-configured scope."
+commands.deny = ["get_download_any"]

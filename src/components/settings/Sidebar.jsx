@@ -12,6 +12,8 @@ export const PANES = [
   // where the other icons are shown in gray
   { id: "autoquit", label: "Auto Quit", icon: "/settings-icons/autoquit.png", color: true, app: true },
   { id: "focus", label: "Focus", icon: "/inbuilt/focus.svg", color: true, app: true },
+  { id: "downloadany", label: "Download Any", icon: "/inbuilt/downloadany.png", color: true, app: true },
+  { id: "supersnippet", label: "Super Snippet", icon: "/inbuilt/supersnippet.svg", color: true, app: true },
   // pinned to the foot of the sidebar
   { id: "about", label: "About", icon: "/settings-icons/about.svg", bottom: true },
 ];

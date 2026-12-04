@@ -4,12 +4,14 @@
 pub mod ai;
 pub mod capslock;
 pub mod currency;
+pub mod download_any;
 pub mod auto_quit;
 pub mod focus;
 pub mod screenshots;
 pub mod search;
 pub mod settings;
 pub mod shortcuts;
+pub mod snippets;
 pub mod system;
 pub mod updates;
 pub mod window;

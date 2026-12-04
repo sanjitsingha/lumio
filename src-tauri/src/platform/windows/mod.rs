@@ -9,6 +9,7 @@ pub mod browser;
 pub mod capslock;
 pub mod caret;
 pub mod cursor;
+pub mod file_dialog;
 pub mod ime;
 mod jump_list;
 pub mod launch;

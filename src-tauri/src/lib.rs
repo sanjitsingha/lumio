@@ -14,6 +14,7 @@ mod commands;
 mod currency;
 #[cfg(feature = "dev-snapshot")]
 mod dev;
+mod download_any;
 mod error;
 mod events;
 mod focus;
@@ -23,6 +24,7 @@ mod platform;
 mod screenshots;
 mod search;
 mod shortcuts;
+mod snippets;
 mod storage;
 mod tray;
 mod updater;
@@ -175,9 +177,16 @@ fn setup(app: &mut tauri::App, launch: cli::Launch, plugin_map: PluginShortcutMa
     ));
     let (open_handle, status_handle) = (handle.clone(), handle.clone());
     let inbuilt = Arc::new(InbuiltProvider::new(
-        // the only one so far
-        Arc::new(move |_| focus::open(&open_handle)),
-        Arc::new(move |_| focus::status(&status_handle)),
+        Arc::new(move |id, video| match id {
+            search::inbuilt::DOWNLOAD_ANY => download_any::open(&open_handle, video),
+            search::inbuilt::SUPER_SNIPPET => snippets::open(&open_handle),
+            _ => focus::open(&open_handle),
+        }),
+        Arc::new(move |id| match id {
+            search::inbuilt::DOWNLOAD_ANY => download_any::status(&status_handle),
+            search::inbuilt::SUPER_SNIPPET => None,
+            _ => focus::status(&status_handle),
+        }),
     ));
     let engine = Arc::new(SearchEngine::new(apps, files, actions, inbuilt, web, history));
 
@@ -221,6 +230,8 @@ fn setup(app: &mut tauri::App, launch: cli::Launch, plugin_map: PluginShortcutMa
     }
 
     focus::start(&handle);
+    download_any::start(&handle);
+    snippets::start(&handle);
     if let Err(e) = window_manager::create_spotlight(&handle) {
         log::error!("could not create the Spotlight window: {e}");
     }
@@ -356,6 +367,26 @@ pub fn run() {
             commands::capslock::get_capslock_support,
             commands::system::get_platform_info,
             commands::auto_quit::get_auto_quit_status,
+            commands::download_any::get_download_any,
+            commands::download_any::set_up_download_any,
+            commands::download_any::look_up_video,
+            commands::download_any::choose_download_folder,
+            commands::download_any::take_download_link,
+            commands::download_any::start_download,
+            commands::download_any::cancel_download,
+            commands::download_any::clear_download,
+            commands::download_any::reveal_download,
+            commands::download_any::open_download,
+            commands::snippets::get_snippets,
+            commands::snippets::check_snippet,
+            commands::snippets::save_snippet,
+            commands::snippets::delete_snippet,
+            commands::snippets::pin_snippet,
+            commands::snippets::duplicate_snippet,
+            commands::snippets::preview_snippet,
+            commands::snippets::copy_snippet,
+            commands::snippets::import_snippets,
+            commands::snippets::export_snippets,
             commands::system::get_system_appearance,
             commands::system::get_browsers,
             commands::system::clear_cache,
@@ -389,6 +420,7 @@ pub fn run() {
                 log::info!("shutting down: releasing shortcuts and stopping background work");
                 state.shortcuts.shutdown();
                 state.capslock.shutdown();
+                download_any::shutdown(app);
                 state.engine.files.stop_worker();
                 analytics::shutdown(app);
             }

@@ -19,8 +19,8 @@ use self::windows as imp;
 compile_error!("Lummo supports Linux and Windows only.");
 
 pub use imp::{
-    alert, appearance, apps, auto_quit, autostart, browser, capslock, caret, cursor, ime, launch, overlay, quick_actions,
-    secrets, system_settings,
+    alert, appearance, apps, auto_quit, autostart, browser, capslock, caret, cursor, file_dialog, ime, launch, overlay,
+    quick_actions, secrets, system_settings,
 };
 
 /// What is said when a timer is over.
@@ -32,6 +32,23 @@ pub struct Alert<'a> {
     /// The system plays its own sound with it, where Lummo could not play one.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub sound: bool,
+}
+
+/// What a file dialog (`file_dialog::ask`) asks for.
+#[derive(Clone, Copy)]
+pub enum FileAsk<'a> {
+    Folder,
+    /// A file of this kind to open.
+    Open(FileKind<'a>),
+    /// Where to save a file of this kind, with the name it is given at first.
+    Save(FileKind<'a>, &'a str),
+}
+
+/// The files a dialog shows: their kind's name ("Snippets") and extension ("json").
+#[derive(Clone, Copy)]
+pub struct FileKind<'a> {
+    pub name: &'a str,
+    pub extension: &'a str,
 }
 
 /// A web browser that can open links (Settings → Spotlight → Browser for web searches).

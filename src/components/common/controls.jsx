@@ -296,7 +296,7 @@ export function Select({ ref, value, options, onChange, label, disabled = false,
  * pointer. The last one in a row is moved out by its padding, so that its text
  * ends where the other rows' controls do.
  */
-export function Button({ children, onClick, variant = "default", busy = false, disabled = false, icon: Icon, type = "button" }) {
+export function Button({ children, onClick, variant = "default", busy = false, disabled = false, icon: Icon, type = "button", title }) {
   const styles = {
     default: "px-2 text-label last:-mr-2 enabled:hover:bg-fill-strong",
     primary: "px-2 text-accent last:-mr-2 enabled:hover:bg-fill-strong",
@@ -306,6 +306,7 @@ export function Button({ children, onClick, variant = "default", busy = false, d
   return (
     <button
       type={type}
+      title={title}
       onClick={onClick}
       disabled={disabled || busy}
       className={cx(

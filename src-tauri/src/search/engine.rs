@@ -266,7 +266,7 @@ mod tests {
         let apps = Arc::new(AppIndex::new());
         let files = FileIndex::new(dir.join("index"), None);
         let actions = Arc::new(ActionsProvider::new(apps.clone(), Arc::new(|| {})));
-        let inbuilt = Arc::new(InbuiltProvider::new(Arc::new(|_| {}), Arc::new(|_| None)));
+        let inbuilt = Arc::new(InbuiltProvider::new(Arc::new(|_, _| {}), Arc::new(|_| None)));
         let web = Arc::new(WebSearchProvider::new(Arc::new(String::new), apps.clone()));
         let history = Arc::new(History::load(dir.join("history.json")));
         SearchEngine::new(apps, files, actions, inbuilt, web, history)

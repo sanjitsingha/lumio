@@ -456,6 +456,9 @@ function Tile({ Icon, size }) {
   );
 }
 
+/** Apps that are part of Lummo whose icon is a picture, not `public/inbuilt/<name>.svg`. */
+const INBUILT_PNG = new Set(["downloadany"]);
+
 function SystemIcon({ src, size, onError }) {
   return (
     <img
@@ -490,7 +493,10 @@ export function ResultIcon({ icon, size = 40 }) {
     return <SystemIcon src={iconUrl(icon.type, icon.key)} size={size} onError={() => setFailed(true)} />;
   }
   if (icon.type === "lummo") return <SystemIcon src="/app-icon.png" size={size} />;
-  if (icon.type === "inbuilt") return <SystemIcon src={`/inbuilt/${icon.name}.svg`} size={size} />;
+  if (icon.type === "inbuilt") {
+    const ext = INBUILT_PNG.has(icon.name) ? "png" : "svg";
+    return <SystemIcon src={`/inbuilt/${icon.name}.${ext}`} size={size} />;
+  }
   if (icon.type === "folder" || (icon.type === "symbol" && icon.name === "folder")) {
     const [fill, line] = isWindows ? ["#FFCA28", "#E0A800"] : ["#5AC8FA", "#2E9BE6"];
     return <Folder size={glyph} strokeWidth={1.2} fill={`color-mix(in srgb, ${fill} 70%, transparent)`} color={line} />;

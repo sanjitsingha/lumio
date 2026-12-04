@@ -9,6 +9,8 @@ import ShortcutsPane from "../components/settings/panes/ShortcutsPane";
 import AiPane from "../components/settings/panes/AiPane";
 import AutoQuitPane from "../components/settings/panes/AutoQuitPane";
 import FocusPane from "../components/settings/panes/FocusPane";
+import DownloadAnyPane from "../components/settings/panes/DownloadAnyPane";
+import SuperSnippetPane from "../components/settings/panes/SuperSnippetPane";
 import NotchPane from "../components/settings/panes/NotchPane";
 import About from "./About";
 import { Toaster } from "../components/common/Toaster";
@@ -46,6 +48,8 @@ export default function SettingsPage() {
     ai: <AiPane />,
     autoquit: <AutoQuitPane />,
     focus: <FocusPane />,
+    downloadany: <DownloadAnyPane />,
+    supersnippet: <SuperSnippetPane />,
     notch: <NotchPane />,
     about: <About updates={updates} />,
   }[pane];

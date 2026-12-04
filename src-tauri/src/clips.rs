@@ -633,6 +633,43 @@ fn thumbnail(app: &AppHandle, id: &str) -> Option<Vec<u8>> {
     screenshots::thumbnail_png(&source)
 }
 
+/// The text on the clipboard now; none when it holds no text. It waits for
+/// GTK's main thread, so it is never called there.
+pub fn current_text(app: &AppHandle) -> Option<String> {
+    let (tx, rx) = mpsc::channel();
+    app.run_on_main_thread(move || {
+        gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD).request_text(move |_, text| {
+            let _ = tx.send(text.map(str::to_string));
+        });
+    })
+    .ok()?;
+    rx.recv_timeout(Duration::from_secs(2)).ok().flatten()
+}
+
+/// The text of a copy in the history, `0` the newest; none when that copy is not text.
+pub fn history_text(app: &AppHandle, index: usize) -> Option<String> {
+    let state = app.try_state::<ClipState>()?;
+    let history = state.lock();
+    let entry = history.entries.get(index)?;
+    match &entry.payload {
+        Payload::Text { text } => Some(text.clone()),
+        Payload::Image { .. } | Payload::Files { .. } => None,
+    }
+}
+
+/// Puts text on the clipboard: a copy like any other, which joins the history.
+/// It waits for GTK's main thread, so it is never called there.
+pub fn put_text(app: &AppHandle, text: &str) -> Result<(), String> {
+    let text = text.to_string();
+    let (done, result) = mpsc::channel();
+    app.run_on_main_thread(move || {
+        gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD).set_text(&text);
+        let _ = done.send(());
+    })
+    .map_err(|e| e.to_string())?;
+    result.recv().map_err(|e| e.to_string())
+}
+
 /// `lummo-icon://localhost/clip/<id>`: only what is in the history can be asked for.
 pub fn respond(app: &AppHandle, id: &str) -> Response<Vec<u8>> {
     screenshots::image_response(thumbnail(app, id))
