@@ -361,7 +361,7 @@ export default function NotchPage() {
     <div className="flex h-full items-start justify-center" style={{ paddingInline: SHADOW_MARGIN }}>
       <motion.div
         // the top edge sits on the screen's edge, so only the sides and bottom get the rim
-        className="relative shrink-0 overflow-hidden border border-t-0 border-white/15 bg-[#1c1c1e]"
+        className="relative shrink-0 overflow-hidden border border-t-0 border-white/15 bg-[#1F1F1F]"
         initial={false}
         animate={shape}
         transition={open ? OPEN_SPRING : CLOSE_SPRING}

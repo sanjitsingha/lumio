@@ -8,7 +8,8 @@ The Store's copy notices it runs from a package (`platform::from_store`) and beh
 |---|---|---|
 | Updates | Lummo updates itself from GitHub releases | The Store updates it. Lummo never checks, and About says so |
 | Open at login | `HKCU\…\Run` | the package's startup task (`LummoStartup`), also shown in Task Manager › Startup apps |
-| Windows switches (dark mode, taskbar, File Explorer…) | write the user's registry | the same, because the package turns registry and file virtualization off (`unvirtualizedResources`) |
+| Windows switches (dark mode, taskbar, File Explorer…) | write the user's registry | on Windows 11, write the user's registry through the four keys the package lists; on Windows 10, and always for camera, microphone, location and File Explorer's Home, open the page of Settings (or File Explorer Options) that has the switch (see *Restricted capabilities*) |
+| Restore Windows Settings | puts back what each switch changed | the same |
 
 The package is described by [`src-tauri/msix/AppxManifest.xml`](../src-tauri/msix/AppxManifest.xml) and built by [`scripts/build-msix.ps1`](../scripts/build-msix.ps1).
 
@@ -51,6 +52,8 @@ npm run build:msix
 
 This builds Lummo and writes `src-tauri\target\msix\Lummo_<version>.0_x64.msix`. The Store requires the fourth part of the version to be 0.
 
+When the Store needs a fix after the GitHub release, build from a branch of the release tag (as `store-0.1.37` from `v0.1.37`), so the Store gets the released code plus the fix and nothing that is not released yet.
+
 Then in Partner Center → Lummo → **Start your submission** (or **Update** for later releases):
 
 | Page | What to enter |
@@ -60,17 +63,95 @@ Then in Partner Center → Lummo → **Start your submission** (or **Update** fo
 | **Age ratings** | Answer the questionnaire: no violence, no user-generated content shared with others, no purchases, no location shared. That gives the lowest rating (3+ / Everyone). |
 | **Packages** | Upload the `.msix`. Device family: Desktop only. |
 | **Store listings** | English (United States): the text below, plus screenshots |
-| **Submission options** | **Notes for certification**: paste the text under *Restricted capabilities* below |
+| **Submission options** | **Notes for certification**: paste the text under *Notes for certification* below |
 
 Certification usually takes 1 to 3 business days.
 
 ### Restricted capabilities
 
-The package declares two restricted capabilities. Partner Center asks why when you upload it; paste this in the box it shows, and again in **Notes for certification**:
+The package declares two restricted capabilities. Partner Center asks why when you upload it; paste each text in its box.
 
 > **runFullTrust**: Lummo is a desktop app (Tauri/Win32). It registers global keyboard shortcuts (by default the Windows key on its own opens Lummo instead of Start; the user can choose another in Settings, and Start's button and Ctrl+Esc still open Start), shows a search window over other apps, indexes the user's files, opens apps and files the user picks, and reads the text cursor position (UI Automation) to show a Caps Lock indicator next to it.
+
+`unvirtualizedResources` has a history. Until 0.1.36 the package declared it with `desktop6:RegistryWriteVirtualization` and `FileSystemWriteVirtualization` set to `disabled`, which turned virtualization off for the whole app. Certification refused that on 2026-12-04 (policy 10.6.3; report in Partner Center › Lummo › Certification reports). Lummo went live with 0.1.37, which dropped the capability, and its switches opened their Settings page instead. Raycast, a similar launcher in the Store (9PFXXSHC64H3), declares the same capability with virtualization turned off globally. So the capability can be granted, but the report asked Lummo for more. This package asks again, in a narrower way:
+
+- Windows 11 *flexible virtualization*: `ExcludedKeys` lets four exact keys through, and file system virtualization stays on everywhere. Each listed key lets its subkeys through too; a probe package confirmed that on 2026-12-05. Lummo writes no subkey of them.
+- Camera, microphone and location, and the two File Explorer Home switches (whose values sit in the wide `Explorer` key), are left out on purpose and keep opening their page.
+- Windows 10 ignores `ExcludedKeys`, so on Windows 10 every switch keeps opening its page (`opens_its_page` in `src-tauri/src/platform/windows/system_commands.rs`).
+- Lummo records each value's existence, type and bytes before its first change (`src-tauri/src/platform/windows/restore.rs`), and **Restore Windows Settings** puts them all back.
+
+A test (`the_store_package_lets_through_exactly_what_its_switches_write`) fails if the manifest's keys and the commands' keys ever differ.
+
+Paste this in the **unvirtualizedResources** box. If the box is too short for it, paste a short version there and the whole text in *Notes for certification*:
+
+> **unvirtualizedResources**: request for reconsideration with new and expanded information, answering every point of the certification report of December 4, 2026 (Product ID 9PKXC6GHCH74).
 >
-> **unvirtualizedResources**: Lummo's system commands change Windows settings on request, as the Settings app does: light or dark mode, taskbar alignment and auto-hide, File Explorer's hidden files and file extensions, and app access to the camera and microphone. These settings live in the user's registry (HKEY_CURRENT_USER). With registry virtualization, the writes would go to a private copy and do nothing. Lummo only changes a setting when the user runs that command, and the commands that could lose work ask first. To test: open Lummo with the Windows key (Alt+Space up to version 0.1.37) and type "toggle dark mode", then press Enter; Windows switches between light and dark.
+> Lummo is a keyboard launcher. A few of its commands are Windows switches that the user runs by name, one at a time, such as "Use Dark Mode" or "Toggle Hidden Files". This package no longer turns virtualization off for the whole app.
+>
+> **Complete manifest fragment** (inside `<Properties>`; the namespace is `virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"`). The package does not declare `desktop6:RegistryWriteVirtualization` or `desktop6:FileSystemWriteVirtualization`, so file system virtualization stays on everywhere, and registry virtualization stays on outside these four keys:
+> ```xml
+> <virtualization:RegistryWriteVirtualization>
+>   <virtualization:ExcludedKeys>
+>     <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize</virtualization:ExcludedKey>
+>     <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced</virtualization:ExcludedKey>
+>     <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search</virtualization:ExcludedKey>
+>     <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Microsoft\GameBar</virtualization:ExcludedKey>
+>   </virtualization:ExcludedKeys>
+> </virtualization:RegistryWriteVirtualization>
+> ```
+>
+> **Exact registry resources.** Every value is REG_DWORD. `…` stands for `HKCU\Software\Microsoft\Windows\CurrentVersion`.
+>
+> | Command | Full HKCU path | Value | Data Lummo writes | Windows default |
+> |---|---|---|---|---|
+> | Toggle Dark Mode, Use Dark Mode, Use Light Mode, Toggle Dark Mode for Apps | `…\Themes\Personalize` | AppsUseLightTheme | 0 dark, 1 light | 1 |
+> | Toggle Dark Mode, Use Dark Mode, Use Light Mode, Toggle Dark Mode for Windows | `…\Themes\Personalize` | SystemUsesLightTheme | 0 dark, 1 light | 1 (Windows 11) |
+> | Toggle Transparency Effects | `…\Themes\Personalize` | EnableTransparency | 0, 1 | 1 |
+> | Toggle Accent Color on Start and Taskbar | `…\Themes\Personalize` | ColorPrevalence | 0, 1 | 0 |
+> | Align Taskbar Left, Center Taskbar | `…\Explorer\Advanced` | TaskbarAl | 0 left, 1 center | no value (center) |
+> | Toggle Task View Button | `…\Explorer\Advanced` | ShowTaskViewButton | 0, 1 | 1 |
+> | Toggle Seconds in Clock | `…\Explorer\Advanced` | ShowSecondsInSystemClock | 0, 1 | no value (off) |
+> | Toggle Remember Recent Files | `…\Explorer\Advanced` | Start_TrackDocs | 0, 1 | 1 |
+> | Toggle Compact View | `…\Explorer\Advanced` | UseCompactMode | 0, 1 | 0 |
+> | File Explorer Opens to This PC, File Explorer Opens to Home | `…\Explorer\Advanced` | LaunchTo | 1 This PC, 2 Home | no value (Home) |
+> | Toggle Hidden Files | `…\Explorer\Advanced` | Hidden | 1 show, 2 hide | 2 |
+> | Toggle File Name Extensions | `…\Explorer\Advanced` | HideFileExt | 0 show, 1 hide | 1 |
+> | Toggle Protected System Files (asks first, with File Explorer's own warning) | `…\Explorer\Advanced` | ShowSuperHidden | 0, 1 | 0 |
+> | Toggle Item Check Boxes | `…\Explorer\Advanced` | AutoCheckSelect | 0, 1 | 0 |
+> | Hide Search on Taskbar, Search Icon on Taskbar, Search Box on Taskbar | `…\Search` | SearchboxTaskbarMode | 0 hidden, 1 icon, 2 box | differs by Windows 11 release |
+> | Toggle Game Mode | `HKCU\Software\Microsoft\GameBar` | AutoGameModeEnabled | 0, 1 | no value (on) |
+>
+> The four File Explorer view switches go through `SHGetSetSettings`, the documented shell function that also tells open File Explorer windows. It stores them as the four values listed under `Explorer\Advanced`, and any other write it makes stays virtualized. Theme and taskbar switches broadcast `WM_SETTINGCHANGE` after writing.
+>
+> **Windows versions tested:** Windows 11, build 26340.
+>
+> **Flexible virtualization:** confirmed. Only these targeted Windows 11 `ExcludedKeys` are declared; HKCU virtualization is not disabled globally.
+>
+> **Windows 10 behavior:** Lummo supports Windows 10 (MinVersion 10.0.19041.0) and does not fall back to `desktop6:RegistryWriteVirtualization=disabled`, which the package does not declare. Windows 10 ignores `ExcludedKeys`, so registry writes stay virtualized there, and Lummo writes none: on Windows 10 every one of these commands opens its page of Settings or File Explorer Options instead.
+>
+> **HKLM assurance:** confirmed. Lummo writes nothing under HKLM; it only reads it (the Windows build number, installed browsers, the list of power plans). Its power commands use the documented power APIs (`PowerSetActiveScheme`, `powercfg`), which the power service carries out, and they do not depend on this capability.
+>
+> **Policy assurance:** confirmed. Lummo writes no Group Policy, MDM, enterprise-policy or machine-wide privacy location: nothing under HKLM and nothing under `HKCU\Software\Policies`.
+>
+> **Camera and microphone details:** in this package, the camera, microphone and location commands change no one's access. They open `ms-settings:privacy-webcam`, `ms-settings:privacy-microphone` and `ms-settings:privacy-location`, where the user decides. Their key (`CapabilityAccessManager\ConsentStore`) is not excluded, so even a write would stay private to the package.
+>
+> **Consent protection:** confirmed. Lummo cannot override an enterprise-enforced denial, and it cannot grant camera, microphone or location access to any app: it writes nothing in the consent store, and Settings enforces policy itself.
+>
+> **Taskbar implementation:** no switch restarts Explorer. A taskbar switch writes its value and broadcasts `WM_SETTINGCHANGE` ("TraySettings"), and the taskbar applies it in place, so open windows, file operations and taskbar state are not disrupted. Lummo has a separate command, "Restart File Explorer", for a stuck taskbar. The user has to pick it by name and confirm a dialog warning that folder windows will close. No switch uses it, and it does not depend on this capability.
+>
+> **Original-value backup:** confirmed. Before the first change to each value, Lummo records whether the value existed and, if it did, its registry type and its exact data (`RegGetValueW` with `RRF_RT_ANY | RRF_NOEXPAND`). The record is kept in a file in Lummo's data folder. Later changes keep that first record.
+>
+> **Undo:** the user-visible command "Restore Windows Settings" (type "restore windows settings" in Lummo) asks for confirmation. It then writes back every recorded value with its original type and data, and deletes each value that did not exist before. It restores the recorded original values, never assumed defaults. If nothing was changed, it says so.
+>
+> **Persistence:** after Lummo closes, the settings the user chose stay, as they would after a change in Settings, and so does the record of the originals: Restore Windows Settings still puts them back later. Uninstalling removes Lummo's package data, including the record, and leaves Windows settings as the user last set them. The Store description tells users to run Restore Windows Settings before uninstalling, and each of these settings is also an ordinary switch in Settings or File Explorer Options.
+>
+> **Formal assurance:** confirmed. unvirtualizedResources is used only for the values enumerated above. It is not used for unrelated HKCU areas, HKLM, system files, services, scheduled tasks or other applications' data. File system virtualization stays on.
+
+### Notes for certification
+
+Paste this in **Submission options › Notes for certification**. It is for 0.1.38 and later, where the Windows key opens Lummo; 0.1.37 and earlier use Alt+Space:
+
+> Lummo is a desktop app (Tauri/Win32): Spotlight-style search for apps, files and Settings pages, and system commands. This submission asks again for unvirtualizedResources with the new information the report of December 4, 2026 asked for: four targeted Windows 11 ExcludedKeys instead of the global switch, a record of every original value, and a Restore Windows Settings command (details in the capability justification). To test on Windows 11: open Lummo with the Windows key, type "use dark mode" and press Enter; Windows switches to dark mode. Then type "restore windows settings", press Enter and confirm; Windows goes back to the mode it had. On Windows 10 the same commands open the matching Settings page. "Toggle camera for apps" opens Settings › Privacy › Camera on every version.
 
 ### Screenshots
 
@@ -105,7 +186,8 @@ At least one, up to ten: PNG, 1366×768 or larger (1920×1080 is best). Good one
 > More than 300 system commands
 > • Turn Wi-Fi and Bluetooth on or off, set the volume, mute the microphone
 > • Keep your PC awake, change the power mode, the screen and sleep timeouts
-> • Show hidden files and file extensions, auto-hide or align the taskbar, switch dark mode
+> • Dark mode, taskbar alignment, hidden files and file extensions in a keystroke (Windows 11; on Windows 10 Lummo opens their settings), and auto-hide the taskbar
+> • Restore Windows Settings puts back every setting Lummo changed; run it before uninstalling to undo them all
 > • Snap, center or pin windows on top, switch virtual desktops, take screenshots
 > • Give any command, app or Settings page its own alias or keyboard shortcut
 >
@@ -119,12 +201,12 @@ At least one, up to ten: PNG, 1366×768 or larger (1920×1080 is best). Good one
 > • Your searches, files and clipboard stay on your PC
 > • Optional anonymous usage statistics that never include what you search or open
 
-**What's new in this version**: the release notes of that version. They are the text at the top of its GitHub release (`https://github.com/sanjitsingha/lumio/releases/tag/v<version>`), or run `git tag -l v<version> -n99`. For the first Store release (0.1.36), whose notes only matter to existing users, use this instead:
+**What's new in this version**: the release notes of that version. They are the text at the top of its GitHub release (`https://github.com/sanjitsingha/lumio/releases/tag/v<version>`), or run `git tag -l v<version> -n99`. For the first Store release, whose GitHub notes only matter to existing users, use this instead:
 
 ```
 First release on the Microsoft Store.
 • Spotlight-style search for apps, files, folders and Settings pages
-• More than 300 system commands: Wi-Fi, Bluetooth, volume and microphone, keep awake, power mode, taskbar and File Explorer options, dark mode, window snapping and more
+• More than 300 system commands: Wi-Fi, Bluetooth, volume and microphone, keep awake, power mode, window snapping and more, and one keystroke to the settings for dark mode, the taskbar and File Explorer
 • An alias and a keyboard shortcut for any command or app
 • Quick files: clipboard history and recent screenshots
 • A Caps Lock indicator right at your text cursor
@@ -136,10 +218,10 @@ First release on the Microsoft Store.
 ```
 Spotlight-style search behind one keyboard shortcut
 Apps, files, folders and Settings pages in one search
-More than 300 system commands that do the action
+More than 300 system commands
 Wi-Fi, Bluetooth, volume and microphone controls
 Keep awake, power mode and sleep timeouts
-File Explorer and taskbar options in a keystroke
+Dark mode, taskbar and File Explorer settings in a keystroke
 Window snapping, centering and always on top
 An alias and a hotkey for any command or app
 Clipboard history and recent screenshots

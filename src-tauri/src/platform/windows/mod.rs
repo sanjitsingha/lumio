@@ -16,10 +16,12 @@ pub mod launch;
 pub mod overlay;
 pub mod quick_actions;
 mod registry;
+pub mod restore;
 pub mod secrets;
 mod system_commands;
 pub mod system_settings;
 mod toggles;
+pub mod typing;
 pub mod win_key;
 
 use std::os::windows::fs::MetadataExt;

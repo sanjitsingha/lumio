@@ -51,6 +51,7 @@ pub fn reset_settings(app: AppHandle, state: State<'_, AppState>, section: Optio
         Some("shortcuts") => next.shortcuts = defaults.shortcuts,
         Some("capsLock") => next.caps_lock = defaults.caps_lock,
         Some("appearance") => next.appearance = defaults.appearance,
+        Some("superSnippet") => next.super_snippet = defaults.super_snippet,
         Some(other) => return Err(AppError::Invalid(format!("Unknown settings section \"{other}\"."))),
     }
     app_state::replace_settings(&app, next)

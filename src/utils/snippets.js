@@ -119,23 +119,31 @@ export const snippetCount = (n) => `${n.toLocaleString("en-US")} ${n === 1 ? "sn
 
 // ---- the editor's form ------------------------------------------------------
 
-/** What the editor shows of a snippet (or a new one): tags as one line, "a, b". */
+/** What every keyword starts with: the editor shows it before the box, which holds the rest. */
+export const KEYWORD_PREFIX = "/";
+
+/**
+ * What the editor shows of a snippet (or a new one): its keyword without the
+ * prefix, and tags as one line, "a, b".
+ */
 export function formOf(snippet) {
+  const keyword = snippet?.keyword ?? "";
   return {
     name: snippet?.name ?? "",
-    keyword: snippet?.keyword ?? "",
+    keyword: keyword.startsWith(KEYWORD_PREFIX) ? keyword.slice(KEYWORD_PREFIX.length) : keyword,
     tags: (snippet?.tags ?? []).join(", "),
     text: snippet?.text ?? "",
   };
 }
 
-/** What is sent to be checked and saved. */
+/** What is sent to be checked and saved: the keyword with its prefix, or none when nothing follows it. */
 export function draftOf(form, id = null) {
+  const keyword = form.keyword.trim();
   return {
     id,
     name: form.name,
     text: form.text,
-    keyword: form.keyword.trim() || null,
+    keyword: keyword ? KEYWORD_PREFIX + keyword : null,
     tags: form.tags
       .split(",")
       .map((t) => t.trim())
@@ -189,6 +197,72 @@ export function insertPlaceholder(text, start, end, insert) {
 }
 
 /**
+ * What has been typed after the "{" at `start`, while the caret at `caret`
+ * is still in that word: the start of a placeholder's name. Null once it has
+ * left it: the caret moved back over the "{", or a "}", a line or anything
+ * but letters and spaces typed, or more than 24 characters.
+ */
+export function placeholderTyped(text, start, caret) {
+  if (text[start] !== "{" || caret <= start) return null;
+  const typed = text.slice(start + 1, caret);
+  return /^[A-Za-z ]{0,24}$/.test(typed) ? typed : null;
+}
+
+/** The placeholders `typed` after a "{" may be the start of: those that begin with it first, then those that have it. */
+export function matchPlaceholders(typed) {
+  const words = typed.trim().toLowerCase();
+  if (!words) return PLACEHOLDERS;
+  const joined = words.replace(/\s+/g, "");
+  // its name as written in the text: "datetime", "argument"
+  const name = (p) => p.insert.slice(1).match(/^[a-z]+/)[0];
+  const begins = (p) => p.label.toLowerCase().startsWith(words) || name(p).startsWith(joined);
+  const has = (p) => p.label.toLowerCase().includes(words) || name(p).includes(joined);
+  return [...PLACEHOLDERS.filter(begins), ...PLACEHOLDERS.filter((p) => !begins(p) && has(p))];
+}
+
+// ---- formatting ----------------------------------------------------------------
+
+/**
+ * The Text box's formatting buttons: Markdown marks put around the selection
+ * (underline has none in Markdown, so it is HTML's), for the apps that read them.
+ */
+export const FORMATS = [
+  { id: "bold", label: "Bold", key: "b", keys: "Ctrl+B", before: "**", after: "**" },
+  { id: "italic", label: "Italic", key: "i", keys: "Ctrl+I", before: "_", after: "_" },
+  { id: "underline", label: "Underline", key: "u", keys: "Ctrl+U", before: "<u>", after: "</u>" },
+  { id: "strikethrough", label: "Strikethrough", key: "x", shift: true, keys: "Ctrl+Shift+X", before: "~~", after: "~~" },
+  { id: "link", label: "Link", key: "k", keys: "Ctrl+K", before: "[", after: "](url)" },
+];
+
+/**
+ * `text` with the selection from `start` to `end` put between `format`'s
+ * marks, or taken out of them when it already is (marks just outside the
+ * selection or at its ends); the same words stay selected. With nothing
+ * selected the marks go in with the caret between them. A link made of
+ * selected words has its "url" selected, ready to be pasted over.
+ */
+export function applyFormat(text, start, end, format) {
+  const { before, after } = format;
+  const selected = text.slice(start, end);
+  if (start >= before.length && text.slice(start - before.length, start) === before && text.slice(end, end + after.length) === after) {
+    return {
+      text: text.slice(0, start - before.length) + selected + text.slice(end + after.length),
+      selection: [start - before.length, end - before.length],
+    };
+  }
+  if (selected.length >= before.length + after.length && selected.startsWith(before) && selected.endsWith(after)) {
+    const inner = selected.slice(before.length, selected.length - after.length);
+    return { text: text.slice(0, start) + inner + text.slice(end), selection: [start, start + inner.length] };
+  }
+  const next = text.slice(0, start) + before + selected + after + text.slice(end);
+  if (format.id === "link" && selected) {
+    const url = start + before.length + selected.length + after.indexOf("url");
+    return { text: next, selection: [url, url + 3] };
+  }
+  return { text: next, selection: [start + before.length, end + before.length] };
+}
+
+/**
  * The rendered text split where `{cursor}` puts the caret, `fromEnd`
  * characters before its end, a line break (`\r\n`) counting as one; the
  * caret is at the end when there is no `{cursor}`.
@@ -207,19 +281,4 @@ export function splitAtCursor(text, fromEnd) {
 /** The values first given to a snippet's arguments: their defaults, or a dropdown's first choice. */
 export function startingValues(fields, typed = {}) {
   return Object.fromEntries(fields.map((f) => [f.key, typed[f.key] ?? f.default ?? f.options[0] ?? ""]));
-}
-
-// ---- import -------------------------------------------------------------------
-
-/** What is said of an import, a sentence a line. */
-export function importLines({ imported, skipped, invalid, keywordDropped }) {
-  const lines = [];
-  if (imported > 0) lines.push(`Imported ${snippetCount(imported)}.`);
-  else lines.push(skipped > 0 ? "Nothing new: every snippet in the file is here already." : "There were no snippets in the file to import.");
-  if (imported > 0 && skipped > 0) lines.push(`${snippetCount(skipped)} ${skipped === 1 ? "was" : "were"} here already.`);
-  if (invalid > 0) lines.push(`${snippetCount(invalid)} could not be read: ${invalid === 1 ? "it has" : "they have"} no name or text, or too much text.`);
-  if (keywordDropped.length > 0) {
-    lines.push(`Imported without a keyword, as another snippet has it or it cannot be one: ${keywordDropped.join(", ")}.`);
-  }
-  return lines;
 }

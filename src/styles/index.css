@@ -36,10 +36,10 @@
 }
 
 [data-theme="dark"] {
-  --lm-bg: #171719;
-  --lm-surface: #252528;
-  --lm-surface-raised: #2e2e32;
-  --lm-sidebar: rgba(30, 30, 33, 0.9);
+  --lm-bg: #1f1f1f;
+  --lm-surface: #2a2a2a;
+  --lm-surface-raised: #2a2a2a;
+  --lm-sidebar: rgba(42, 42, 42, 0.9);
   --lm-label: #f5f5f7;
   --lm-secondary: #98989d;
   --lm-tertiary: #636366;
@@ -51,8 +51,9 @@
   --lm-danger: #ff453a;
   --lm-success: #30d158;
   --lm-warning: #ff9f0a;
+  --lm-panel: #2a2a2a;
   /* a lighter shade of the panel itself */
-  --lm-panel-border: #444444;
+  --lm-panel-border: #383838;
   --lm-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.6), 0 4px 14px rgba(0, 0, 0, 0.3);
   --lm-control-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.4);
   color-scheme: dark;

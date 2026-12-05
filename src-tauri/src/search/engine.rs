@@ -93,7 +93,14 @@ impl SearchEngine {
         }
     }
 
-    pub fn search(&self, raw: &str, settings: &SpotlightSettings, commands: &CommandSettings, request_id: u64) -> SearchResponse {
+    pub fn search(
+        &self,
+        raw: &str,
+        settings: &SpotlightSettings,
+        commands: &CommandSettings,
+        super_snippet_enabled: bool,
+        request_id: u64,
+    ) -> SearchResponse {
         let started = Instant::now();
         let query = Query::new(raw);
         let mut index = self.files.status();
@@ -125,6 +132,9 @@ impl SearchEngine {
         });
         results.retain(|r| !commands.disabled.contains(&r.id));
         self.add_aliased(raw, settings, commands, &mut results);
+        if !super_snippet_enabled {
+            results.retain(|r| r.id != "lummo:supersnippet");
+        }
         let results = finish(results, limit);
         let total = results.len();
         let sections = group(results);
@@ -164,11 +174,12 @@ impl SearchEngine {
     }
 
     /// Recently opened items that still exist, for the empty-query view.
-    pub fn recent(&self, limit: usize, commands: &CommandSettings) -> Vec<SearchResult> {
+    pub fn recent(&self, limit: usize, commands: &CommandSettings, super_snippet_enabled: bool) -> Vec<SearchResult> {
         self.history
             .recent(limit * 2)
             .into_iter()
             .filter(|item| !commands.disabled.contains(&item.id))
+            .filter(|item| super_snippet_enabled || item.id != "lummo:supersnippet")
             .filter_map(|item| {
                 let (provider_id, local) = split_id(&item.id)?;
                 self.providers.iter().find(|p| p.id() == provider_id)?.resolve(local)
@@ -272,10 +283,14 @@ mod tests {
         SearchEngine::new(apps, files, actions, inbuilt, web, history)
     }
 
-    fn found(engine: &SearchEngine, raw: &str, commands: &CommandSettings) -> Vec<String> {
+    fn found_with_setting(engine: &SearchEngine, raw: &str, commands: &CommandSettings, super_snippet_enabled: bool) -> Vec<String> {
         let settings = SpotlightSettings { web_search: false, ..Default::default() };
-        let response = engine.search(raw, &settings, commands, 1);
+        let response = engine.search(raw, &settings, commands, super_snippet_enabled, 1);
         response.sections.into_iter().flat_map(|s| s.results).map(|r| r.id).collect()
+    }
+
+    fn found(engine: &SearchEngine, raw: &str, commands: &CommandSettings) -> Vec<String> {
+        found_with_setting(engine, raw, commands, true)
     }
 
     #[test]
@@ -313,11 +328,23 @@ mod tests {
         let off = CommandSettings { disabled: vec![id.clone()], ..Default::default() };
         assert!(!found(&engine, "focus", &off).contains(&id));
         engine.execute(&id, ExecuteMode::Open, "foc", true).unwrap();
-        assert_eq!(engine.recent(3, &CommandSettings::default())[0].id, id);
+        assert_eq!(engine.recent(3, &CommandSettings::default(), true)[0].id, id);
         // as an application, it goes with them
         let settings = SpotlightSettings { search_applications: false, web_search: false, ..Default::default() };
-        let response = engine.search("focus", &settings, &CommandSettings::default(), 1);
+        let response = engine.search("focus", &settings, &CommandSettings::default(), true, 1);
         assert!(response.sections.iter().flat_map(|s| &s.results).all(|r| r.id != id));
+    }
+
+    #[test]
+    fn disabled_super_snippet_is_hidden_from_search_and_recent_items() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path());
+        let id = "lummo:supersnippet";
+        assert!(found(&engine, "super snippet", &CommandSettings::default()).contains(&id.to_string()));
+
+        engine.execute(id, ExecuteMode::Open, "super snippet", true).unwrap();
+        assert!(!found_with_setting(&engine, "super snippet", &CommandSettings::default(), false).contains(&id.to_string()));
+        assert!(engine.recent(3, &CommandSettings::default(), false).iter().all(|result| result.id != id));
     }
 
     #[test]

@@ -5,7 +5,11 @@ import {
   draftOf,
   firstLine,
   formOf,
-  importLines,
+  FORMATS,
+  PLACEHOLDERS,
+  applyFormat,
+  matchPlaceholders,
+  placeholderTyped,
   insertPlaceholder,
   isChanged,
   problemsOf,
@@ -82,6 +86,16 @@ describe("Super Snippet rows and the editor", () => {
     expect(isChanged(formOf(null), null)).toBe(false);
   });
 
+  it("keeps the keyword's / before the box and puts it back on saving", () => {
+    const saved = snippet("Address", { keyword: "/addr" });
+    expect(formOf(saved).keyword).toBe("addr");
+    expect(draftOf(formOf(saved)).keyword).toBe("/addr");
+    expect(isChanged(formOf(saved), saved)).toBe(false);
+    // what is typed after it, trimmed; an empty box is no keyword, not a lone "/"
+    expect(draftOf({ ...formOf(null), keyword: " sig " }).keyword).toBe("/sig");
+    expect(draftOf({ ...formOf(null), keyword: "  " }).keyword).toBeNull();
+  });
+
   it("sorts what the check found by field", () => {
     const check = { errors: [{ field: "keyword", message: "Taken" }], warnings: [{ field: "text", message: "Unknown" }] };
     expect(problemsOf(check, "keyword")).toEqual({ errors: ["Taken"], warnings: [] });
@@ -94,6 +108,46 @@ describe("Super Snippet placeholders", () => {
   it("puts a placeholder in at the cursor, its value ready to type over", () => {
     expect(insertPlaceholder("Hi ", 3, 3, "{date}")).toEqual({ text: "Hi {date}", selection: [9, 9] });
     expect(insertPlaceholder("Dear X,", 5, 6, '{argument name="name"}')).toEqual({ text: 'Dear {argument name="name"},', selection: [21, 25] });
+  });
+
+  it("follows what is typed after a { to suggest placeholders", () => {
+    // the word after the "{", up to the caret
+    expect(placeholderTyped("Hi {da", 3, 6)).toBe("da");
+    expect(placeholderTyped("Hi {", 3, 4)).toBe("");
+    expect(placeholderTyped("Hi {date and", 3, 12)).toBe("date and");
+    // left: the caret went back over the "{", or a "}", a line or a sign was typed
+    expect(placeholderTyped("Hi {da", 3, 3)).toBeNull();
+    expect(placeholderTyped("Hi {date}", 3, 9)).toBeNull();
+    expect(placeholderTyped("Hi {da\nx", 3, 8)).toBeNull();
+    expect(placeholderTyped("Hi {1", 3, 5)).toBeNull();
+    expect(placeholderTyped("Hi da", 3, 5)).toBeNull();
+
+    const labels = (typed) => matchPlaceholders(typed).map((p) => p.label);
+    expect(labels("")).toHaveLength(PLACEHOLDERS.length);
+    expect(labels("da")).toEqual(["Date", "Date and Time", "Day"]);
+    expect(labels("DATE")).toEqual(["Date", "Date and Time"]);
+    // by its name as written in the text, and by a word inside it
+    expect(labels("datet")).toEqual(["Date and Time"]);
+    expect(labels("time")).toEqual(["Time", "Date and Time"]);
+    expect(labels("clip")).toEqual(["Clipboard"]);
+    expect(labels("zzz")).toEqual([]);
+  });
+
+  it("puts formatting marks around the selection and takes them out again", () => {
+    const [bold, italic, underline, , link] = FORMATS;
+    // around the selected word, which stays selected
+    expect(applyFormat("Hi there", 3, 8, bold)).toEqual({ text: "Hi **there**", selection: [5, 10] });
+    expect(applyFormat("Hi there", 3, 8, underline)).toEqual({ text: "Hi <u>there</u>", selection: [6, 11] });
+    // pressed again, the marks come off, whether they are outside the selection or in it
+    expect(applyFormat("Hi **there**", 5, 10, bold)).toEqual({ text: "Hi there", selection: [3, 8] });
+    expect(applyFormat("Hi **there**", 3, 12, bold)).toEqual({ text: "Hi there", selection: [3, 8] });
+    // another format's marks are left alone
+    expect(applyFormat("Hi **there**", 5, 10, italic)).toEqual({ text: "Hi **_there_**", selection: [6, 11] });
+    // nothing selected: the marks, with the caret between them
+    expect(applyFormat("Hi ", 3, 3, bold)).toEqual({ text: "Hi ****", selection: [5, 5] });
+    // a link selects its address to be pasted over; without words, the caret goes where they go
+    expect(applyFormat("See docs", 4, 8, link)).toEqual({ text: "See [docs](url)", selection: [11, 14] });
+    expect(applyFormat("See ", 4, 4, link)).toEqual({ text: "See [](url)", selection: [5, 5] });
   });
 
   it("finds where {cursor} puts the caret", () => {
@@ -112,18 +166,5 @@ describe("Super Snippet placeholders", () => {
     ];
     expect(startingValues(fields)).toEqual({ patient: "", dept: "Urology", "#1": "Sir" });
     expect(startingValues(fields, { patient: "Rina" })).toEqual({ patient: "Rina", dept: "Urology", "#1": "Sir" });
-  });
-});
-
-describe("Super Snippet import", () => {
-  it("says what an import did", () => {
-    expect(importLines({ imported: 3, skipped: 1, invalid: 2, keywordDropped: ["Second address"] })).toEqual([
-      "Imported 3 snippets.",
-      "1 snippet was here already.",
-      "2 snippets could not be read: they have no name or text, or too much text.",
-      "Imported without a keyword, as another snippet has it or it cannot be one: Second address.",
-    ]);
-    expect(importLines({ imported: 0, skipped: 4, invalid: 0, keywordDropped: [] })).toEqual(["Nothing new: every snippet in the file is here already."]);
-    expect(importLines({ imported: 0, skipped: 0, invalid: 0, keywordDropped: [] })).toEqual(["There were no snippets in the file to import."]);
   });
 });

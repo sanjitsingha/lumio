@@ -26,7 +26,8 @@ use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::{SHEmptyRecycleBinW, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND};
 use windows::Win32::UI::WindowsAndMessaging::{
-    MessageBoxW, PostMessageW, HWND_BROADCAST, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO,
+    MessageBoxW, PostMessageW, HWND_BROADCAST, IDYES, MB_DEFBUTTON2, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK,
+    MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO,
     SC_MONITORPOWER, SPI_GETACTIVEWINDOWTRACKING, SPI_GETCLIENTAREAANIMATION, SPI_GETDRAGFULLWINDOWS, SPI_GETKEYBOARDCUES,
     SPI_GETKEYBOARDDELAY, SPI_GETKEYBOARDSPEED, SPI_GETMOUSESONAR, SPI_GETMOUSESPEED, SPI_GETMOUSEVANISH,
     SPI_GETSNAPTODEFBUTTON, SPI_GETWHEELSCROLLLINES, SPI_GETWINARRANGING, SPI_SETACTIVEWINDOWTRACKING,
@@ -37,7 +38,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use super::launch::{shell_open, shell_run};
 use super::registry;
-use super::toggles::{self, quiet, Flag, RadioType, Refresh, ShellFlag, SpiFlag, SpiNumber, BALANCED};
+use super::restore;
+use super::toggles::{self, quiet, Flag, RadioType, Refresh, ShellFlag, SpiFlag, SpiNumber, ADVANCED, BALANCED};
 use super::win_key::OWN_KEYS;
 use crate::search::actions::QuickAction;
 
@@ -47,11 +49,12 @@ const SPOTLIGHT_GONE: Duration = Duration::from_millis(180);
 const KEYS_UP_TIMEOUT: Duration = Duration::from_secs(1);
 
 const EXPLORER: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer";
-const ADVANCED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
 const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 const SEARCH: &str = r"Software\Microsoft\Windows\CurrentVersion\Search";
 const GAME_BAR: &str = r"Software\Microsoft\GameBar";
 const COLOR_FILTERS: &str = r"Software\Microsoft\ColorFiltering";
+/// Windows 11 24H2 moved Show seconds in the clock from Taskbar to Date & time.
+const SECONDS_IN_DATE_AND_TIME: u32 = 26100;
 
 const HIGH_PERFORMANCE: u128 = 0x8c5e7fda_e8bf_4a96_9a85_a6e23a8c635c;
 const POWER_SAVER: u128 = 0xa1841308_3541_4fab_bc81_f71556f20b4a;
@@ -549,6 +552,7 @@ static SECTIONS: &[(&str, &[SystemCommand])] = &[
         c("windows-features", "Turn Windows Features On or Off", "Optional components", &["optionalfeatures", "hyper-v", "wsl"], "puzzle", Open("optionalfeatures.exe")),
         c("system-restore", "System Restore", "Go back to a restore point", &["rstrui", "restore point"], "history", Open("rstrui.exe")),
         c("recovery-drive", "Create a Recovery Drive", "A USB drive to repair this PC", &["recoverydrive", "usb recovery"], "usb", Open("RecoveryDrive.exe")),
+        c("restore-windows-settings", "Restore Windows Settings", "Undo what Lummo's commands changed", &["restore windows settings", "undo lummo changes", "undo setting changes", "put settings back"], "rotate-ccw", Native(restore_windows_settings)),
     ]),
 
     ("System Tools", &[
@@ -682,9 +686,52 @@ pub fn title(id: &str) -> Option<&'static str> {
     find(id).map(|c| c.action.title)
 }
 
+/// Left out of the Store package's list of keys on purpose: the privacy
+/// switches, which the Store asks to leave to Settings, and File Explorer's
+/// Home, whose values sit in a key (`Explorer`) far wider than they are.
+const ALWAYS_THEIR_PAGE: &[&str] = &["camera-access", "microphone-access", "location", "home-recent-files", "home-frequent-folders"];
+
+/// The Microsoft Store's package sees a private copy of the current user's
+/// registry, where a switch Lummo changed would change nothing in Windows.
+/// Windows 11 lets through the keys the package lists (`ExcludedKeys` in
+/// msix/AppxManifest.xml); Windows 10 lets through none.
+fn opens_its_page(id: &str) -> bool {
+    super::is_packaged() && (!super::is_windows_11() || ALWAYS_THEIR_PAGE.contains(&id))
+}
+
+/// The page that has the switch, which these commands open where they cannot
+/// change it ([`opens_its_page`]).
+fn store_page(id: &str) -> Option<Run> {
+    Some(match id {
+        "toggle-dark-mode" | "dark-mode-on" | "light-mode-on" | "dark-mode-apps" | "dark-mode-windows" | "transparency"
+        | "accent-taskbar" => Open("ms-settings:colors"),
+        "taskbar-left" | "taskbar-center" | "taskbar-task-view" | "taskbar-search-hidden" | "taskbar-search-icon"
+        | "taskbar-search-box" => Open("ms-settings:taskbar"),
+        "clock-seconds" if super::build() >= SECONDS_IN_DATE_AND_TIME => Open("ms-settings:dateandtime"),
+        "clock-seconds" => Open("ms-settings:taskbar"),
+        "camera-access" => Open("ms-settings:privacy-webcam"),
+        "microphone-access" => Open("ms-settings:privacy-microphone"),
+        "location" => Open("ms-settings:privacy-location"),
+        "remember-recent" => Open("ms-settings:personalization-start"),
+        "game-mode" => Open("ms-settings:gaming-gamemode"),
+        // File Explorer Options, at its View tab or at its General tab
+        "hidden-files" | "file-extensions" | "protected-files" | "item-check-boxes" | "compact-view" => {
+            Program("rundll32.exe", "shell32.dll,Options_RunDLL 7")
+        }
+        "home-recent-files" | "home-frequent-folders" | "explorer-opens-this-pc" | "explorer-opens-home" => {
+            Program("rundll32.exe", "shell32.dll,Options_RunDLL 0")
+        }
+        _ => return None,
+    })
+}
+
 pub fn run(id: &str) -> Result<(), String> {
     let command = find(id).ok_or_else(|| format!("unknown action {id}"))?;
-    match command.run {
+    let run = match store_page(id) {
+        Some(page) if opens_its_page(id) => page,
+        _ => command.run,
+    };
+    match run {
         Open(target) => shell_open(target, None),
         Program(program, arguments) => shell_run(program, arguments),
         Keys(keys) | Press(keys) => {
@@ -728,6 +775,23 @@ pub fn run(id: &str) -> Result<(), String> {
 fn ask(question: &str) -> bool {
     let style = MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND;
     unsafe { MessageBoxW(None, &HSTRING::from(question), w!("Lummo"), style) == IDYES }
+}
+
+fn tell(message: &str) {
+    let style = MB_OK | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND;
+    unsafe { MessageBoxW(None, &HSTRING::from(message), w!("Lummo"), style) };
+}
+
+/// Puts each Windows setting Lummo changed back the way it was before Lummo's first change.
+fn restore_windows_settings() -> Result<(), String> {
+    if !restore::has_changes() {
+        tell("Nothing to restore: Lummo has not changed any Windows setting.");
+        return Ok(());
+    }
+    if ask("Put every Windows setting Lummo changed back the way it was before?") {
+        restore::restore()?;
+    }
+    Ok(())
 }
 
 /// Runs `action` on its own thread once the keys of a hotkey are released and Spotlight has closed.
@@ -1013,6 +1077,74 @@ mod tests {
         }
         for id in ["task-manager", "lock-screen", "emoji-picker", "folder-downloads", "shut-down", "volume-up"] {
             assert!(!needs_its_name(id), "{id}");
+        }
+    }
+
+    #[test]
+    fn what_writes_the_registry_opens_its_page_in_the_store() {
+        // these write the current user's registry from a function of their own
+        let switches = ["toggle-dark-mode", "dark-mode-on", "light-mode-on", "camera-access", "microphone-access", "location", "protected-files"];
+        for id in switches {
+            assert!(matches!(find(id).unwrap().run, Switch(_)), "{id}");
+        }
+        for command in commands() {
+            let id = command.action.id;
+            let writes = matches!(command.run, Reg(_) | Dword(..) | Shell(_)) || switches.contains(&id);
+            assert_eq!(writes, store_page(id).is_some(), "{id}");
+            match store_page(id) {
+                Some(Open(page)) => assert!(page.starts_with("ms-settings:") && target_exists(page), "{id}: {page}"),
+                Some(Program(program, _)) => assert!(target_exists(program), "{id}: {program}"),
+                Some(_) => panic!("{id} opens neither a page nor a program"),
+                None => {}
+            }
+        }
+    }
+
+    /// The registry key a command writes, which the Store package has to let through.
+    fn key_written(command: &SystemCommand) -> Option<&'static str> {
+        match command.run {
+            Reg(flag) => Some(flag.key),
+            Dword(key, ..) => Some(key),
+            // SHGetSetSettings keeps these as values of Explorer\Advanced
+            Shell(_) => Some(ADVANCED),
+            _ => match command.action.id {
+                "toggle-dark-mode" | "dark-mode-on" | "light-mode-on" => Some(PERSONALIZE),
+                "protected-files" => Some(ADVANCED),
+                "camera-access" | "microphone-access" | "location" => {
+                    Some(r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore")
+                }
+                _ => None,
+            },
+        }
+    }
+
+    #[test]
+    fn the_store_package_lets_through_exactly_what_its_switches_write() {
+        const START: &str = r"<virtualization:ExcludedKey>HKEY_CURRENT_USER\";
+        let manifest = include_str!("../../../msix/AppxManifest.xml");
+        let excluded: Vec<String> = manifest
+            .split(START)
+            .skip(1)
+            .map(|rest| rest.split('<').next().unwrap().to_lowercase())
+            .collect();
+        assert!(!excluded.is_empty(), "the manifest lists its keys");
+        assert!(manifest.contains(r#"<rescap:Capability Name="unvirtualizedResources" />"#), "which needs this capability");
+        // a listed key lets through all of its subkeys too
+        let let_through = |key: &str| {
+            let key = key.to_lowercase();
+            excluded.iter().any(|e| key == *e || key.starts_with(&format!(r"{e}\")))
+        };
+        for command in commands() {
+            let id = command.action.id;
+            if store_page(id).is_none() {
+                continue;
+            }
+            let key = key_written(command).unwrap_or_else(|| panic!("{id} writes no known key"));
+            assert_eq!(let_through(key), !ALWAYS_THEIR_PAGE.contains(&id), "{id}: {key}");
+        }
+        // and nothing it does not need
+        for e in &excluded {
+            assert!(commands().any(|c| store_page(c.action.id).is_some() && key_written(c).is_some_and(|k| k.to_lowercase() == *e)), "{e}");
         }
     }
 

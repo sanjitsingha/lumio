@@ -113,7 +113,7 @@ pub enum Refresh {
 }
 
 impl Refresh {
-    fn announce(self) {
+    pub(super) fn announce(self) {
         match self {
             Refresh::Nothing => {}
             Refresh::Theme => announce(w!("ImmersiveColorSet")),
@@ -142,6 +142,7 @@ impl Flag {
     }
 
     pub fn set(&self, on: bool) -> Result<(), String> {
+        super::restore::value(self.key, self.name);
         registry::write_dword(HKEY_CURRENT_USER, self.key, self.name, if on { self.on } else { self.off })?;
         self.refresh.announce();
         Ok(())
@@ -153,6 +154,7 @@ impl Flag {
 }
 
 pub fn set_dword(key: &str, name: &str, value: u32, refresh: Refresh) -> Result<(), String> {
+    super::restore::value(key, name);
     registry::write_dword(HKEY_CURRENT_USER, key, name, value)?;
     refresh.announce();
     Ok(())
@@ -164,6 +166,7 @@ const CONSENT: &str = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAcce
 pub fn flip_app_access(capability: &str) -> Result<(), String> {
     let key = format!(r"{CONSENT}\{capability}");
     let allowed = registry::read_string(HKEY_CURRENT_USER, &key, "Value").is_none_or(|v| v == "Allow");
+    super::restore::value(&key, "Value");
     registry::write_string(HKEY_CURRENT_USER, &key, "Value", if allowed { "Deny" } else { "Allow" })
 }
 
@@ -300,8 +303,11 @@ pub fn flip_pointer_trails() -> Result<(), String> {
 
 // ---- Explorer
 
+pub const ADVANCED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+
 /// Settings of File Explorer that `SHGetSetSettings` changes, which tells its open windows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum ShellFlag {
     HiddenFiles,
     Extensions,
@@ -320,6 +326,16 @@ impl ShellFlag {
         }
     }
 
+    /// The value of [`ADVANCED`] that `SHGetSetSettings` keeps it in.
+    pub fn value_name(self) -> &'static str {
+        match self {
+            ShellFlag::HiddenFiles => "Hidden",
+            ShellFlag::Extensions => "HideFileExt",
+            ShellFlag::ProtectedFiles => "ShowSuperHidden",
+            ShellFlag::CheckBoxes => "AutoCheckSelect",
+        }
+    }
+
     pub fn is_on(self) -> bool {
         let (mask, first, bit) = self.place();
         let mut state = SHELLSTATEA::default();
@@ -329,6 +345,12 @@ impl ShellFlag {
     }
 
     pub fn set(self, on: bool) {
+        super::restore::shell(self);
+        self.put(on);
+    }
+
+    /// Sets it without listing what it was (Restore Windows Settings puts it back with this).
+    pub(super) fn put(self, on: bool) {
         let (mask, first, bit) = self.place();
         let mut state = SHELLSTATEA::default();
         unsafe { SHGetSetSettings(Some(&mut state), mask, false) };

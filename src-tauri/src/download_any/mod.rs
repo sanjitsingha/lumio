@@ -287,8 +287,7 @@ pub fn state(app: &AppHandle) -> DownloadAnyState {
 /// Lummo window, and keeps the answer. The Downloads folder chosen again is
 /// no choice: downloads go on going there if it moves.
 pub fn choose_folder(app: &AppHandle) -> Result<DownloadAnyState, String> {
-    let picked =
-        platform::file_dialog::ask(app, window_manager::SETTINGS, "Download Location", &folder(app), platform::FileAsk::Folder)?;
+    let picked = platform::file_dialog::ask(app, window_manager::SETTINGS, "Download Location", &folder(app))?;
     let Some(chosen) = picked else { return Ok(state(app)) };
     let chosen = (chosen != downloads_folder(app)).then_some(chosen);
     let dl = app.state::<DownloadAny>();

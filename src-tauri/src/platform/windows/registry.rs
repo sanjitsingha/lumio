@@ -1,11 +1,55 @@
-//! Minimal registry helpers (string and DWORD values, subkey names).
+//! Minimal registry helpers (string and DWORD values, values as stored, subkey names).
 
 use windows::core::{HSTRING, PWSTR};
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
     RegCloseKey, RegDeleteKeyValueW, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, RegSetKeyValueW, HKEY, KEY_READ,
-    REG_DWORD, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    REG_DWORD, REG_SZ, REG_VALUE_TYPE, RRF_NOEXPAND, RRF_RT_ANY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
 };
+
+/// A value as the registry stores it: its type (`REG_DWORD`, `REG_SZ`…) and its bytes.
+pub struct Stored {
+    pub kind: u32,
+    pub data: Vec<u8>,
+}
+
+/// The value as stored, whatever its type, or `None` when there is no such value.
+pub fn read_stored(root: HKEY, key: &str, value: &str) -> Option<Stored> {
+    let (key, value) = (HSTRING::from(key), HSTRING::from(value));
+    let flags = RRF_RT_ANY | RRF_NOEXPAND;
+    let mut kind = REG_VALUE_TYPE(0);
+    let mut size: u32 = 0;
+    if unsafe { RegGetValueW(root, &key, &value, flags, Some(&mut kind), None, Some(&mut size)) } != ERROR_SUCCESS {
+        return None;
+    }
+    let mut data = vec![0u8; size as usize];
+    let status =
+        unsafe { RegGetValueW(root, &key, &value, flags, Some(&mut kind), Some(data.as_mut_ptr().cast()), Some(&mut size)) };
+    if status != ERROR_SUCCESS {
+        return None;
+    }
+    data.truncate(size as usize);
+    Some(Stored { kind: kind.0, data })
+}
+
+/// Writes a value back exactly as [`read_stored`] found it.
+pub fn write_stored(root: HKEY, key: &str, value: &str, stored: &Stored) -> Result<(), String> {
+    let status = unsafe {
+        RegSetKeyValueW(
+            root,
+            &HSTRING::from(key),
+            &HSTRING::from(value),
+            stored.kind,
+            Some(stored.data.as_ptr().cast()),
+            stored.data.len() as u32,
+        )
+    };
+    if status == ERROR_SUCCESS {
+        Ok(())
+    } else {
+        Err(format!("registry write failed ({})", status.0))
+    }
+}
 
 /// Names of `key`'s subkeys (none if the key does not exist).
 pub fn subkeys(root: HKEY, key: &str) -> Vec<String> {

@@ -4,11 +4,13 @@ use crate::analytics;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 use crate::events;
+use crate::search::apps::ApplicationChoice;
 use crate::search::types::{CommandEntry, ExecuteMode, IndexStatus, SearchResponse, SearchResult};
 use crate::window_manager;
 
 const MAX_QUERY_CHARS: usize = 256;
 const MAX_ID_BYTES: usize = 4096;
+const APP_INDEX_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
 #[tauri::command]
 pub async fn search(state: State<'_, AppState>, query: String, request_id: u64) -> AppResult<SearchResponse> {
@@ -17,7 +19,9 @@ pub async fn search(state: State<'_, AppState>, query: String, request_id: u64) 
     }
     let engine = state.engine.clone();
     let settings = state.settings();
-    tauri::async_runtime::spawn_blocking(move || engine.search(&query, &settings.spotlight, &settings.commands, request_id))
+    tauri::async_runtime::spawn_blocking(move || {
+        engine.search(&query, &settings.spotlight, &settings.commands, settings.super_snippet.enabled, request_id)
+    })
         .await
         .map_err(|e| AppError::Platform(format!("search task failed: {e}")))
 }
@@ -32,6 +36,19 @@ pub async fn get_commands(state: State<'_, AppState>) -> AppResult<Vec<CommandEn
 }
 
 #[tauri::command]
+pub async fn get_installed_applications(state: State<'_, AppState>) -> AppResult<Vec<ApplicationChoice>> {
+    let apps = state.engine.apps.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if apps.is_stale(APP_INDEX_MAX_AGE) {
+            apps.refresh();
+        }
+        apps.application_choices()
+    })
+    .await
+    .map_err(|e| AppError::Platform(e.to_string()))
+}
+
+#[tauri::command]
 pub async fn execute_result(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -42,8 +59,12 @@ pub async fn execute_result(
     if id.len() > MAX_ID_BYTES || id.contains('\0') {
         return Err(AppError::Invalid("Invalid result.".into()));
     }
+    let settings = state.settings();
+    if id == "lummo:supersnippet" && !settings.super_snippet.enabled {
+        return Err(AppError::Invalid("Super Snippet is disabled.".into()));
+    }
     let engine = state.engine.clone();
-    let keep_history = state.settings().spotlight.keep_history;
+    let keep_history = settings.spotlight.keep_history;
     let query: String = query.unwrap_or_default().chars().take(MAX_QUERY_CHARS).collect();
     let outcome = tauri::async_runtime::spawn_blocking(move || engine.execute(&id, mode, &query, keep_history))
         .await
@@ -70,7 +91,7 @@ pub async fn get_recent_items(state: State<'_, AppState>, limit: Option<usize>) 
     }
     let engine = state.engine.clone();
     let limit = limit.unwrap_or(6).clamp(1, 20);
-    tauri::async_runtime::spawn_blocking(move || engine.recent(limit, &settings.commands))
+    tauri::async_runtime::spawn_blocking(move || engine.recent(limit, &settings.commands, settings.super_snippet.enabled))
         .await
         .map_err(|e| AppError::Platform(e.to_string()))
 }

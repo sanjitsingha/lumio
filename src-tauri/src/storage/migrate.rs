@@ -21,6 +21,14 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
     from: 1,
     describe: "one Spotlight shortcut instead of two",
     apply: single_spotlight_shortcut,
+}, Migration {
+    from: 2,
+    describe: "add Super Snippet settings",
+    apply: add_super_snippet_settings,
+}, Migration {
+    from: 3,
+    describe: "add disabled applications for Super Snippet",
+    apply: add_disabled_applications,
 }];
 
 /// v1 had a second Spotlight shortcut (Ctrl+Space) next to Alt+Space, which
@@ -40,6 +48,29 @@ fn single_spotlight_shortcut(obj: &mut Map<String, Value>) {
         if let Some(Value::String(alternate)) = alternate {
             bindings.insert("spotlight.toggle".into(), Value::String(alternate));
         }
+    }
+}
+
+fn add_super_snippet_settings(obj: &mut Map<String, Value>) {
+    let settings = obj
+        .entry("superSnippet")
+        .or_insert_with(|| serde_json::json!({}));
+    if let Some(settings) = settings.as_object_mut() {
+        settings.entry("enabled").or_insert(Value::Bool(true));
+        settings
+            .entry("completionSound")
+            .or_insert(Value::Bool(true));
+    }
+}
+
+fn add_disabled_applications(obj: &mut Map<String, Value>) {
+    let settings = obj
+        .entry("superSnippet")
+        .or_insert_with(|| serde_json::json!({}));
+    if let Some(settings) = settings.as_object_mut() {
+        settings
+            .entry("disabledApplications")
+            .or_insert_with(|| Value::Array(Vec::new()));
     }
 }
 
@@ -100,7 +131,39 @@ mod tests {
         assert_eq!(migrate(&mut doc), Ok(MigrationOutcome::Migrated { from: 1 }));
         let expected = if cfg!(target_os = "linux") { "Ctrl+Space" } else { "Alt+Space" };
         assert_eq!(doc["shortcuts"]["bindings"], json!({ "spotlight.toggle": expected }));
-        assert_eq!(doc["schemaVersion"], 2);
+        assert_eq!(doc["schemaVersion"], 4);
+        assert_eq!(doc["superSnippet"]["enabled"], true);
+        assert_eq!(doc["superSnippet"]["completionSound"], true);
+        assert_eq!(doc["superSnippet"]["disabledApplications"], json!([]));
+    }
+
+    #[test]
+    fn v2_adds_super_snippet_default_without_overwriting_existing_choice() {
+        let mut defaults = json!({ "schemaVersion": 2 });
+        migrate(&mut defaults).unwrap();
+        assert_eq!(defaults["superSnippet"]["enabled"], true);
+        assert_eq!(defaults["superSnippet"]["completionSound"], true);
+        assert_eq!(defaults["superSnippet"]["disabledApplications"], json!([]));
+
+        let mut saved = json!({ "schemaVersion": 2, "superSnippet": { "enabled": false, "completionSound": false } });
+        migrate(&mut saved).unwrap();
+        assert_eq!(saved["superSnippet"]["enabled"], false);
+        assert_eq!(saved["superSnippet"]["completionSound"], false);
+        assert_eq!(saved["superSnippet"]["disabledApplications"], json!([]));
+    }
+
+    #[test]
+    fn v3_adds_disabled_applications_without_overwriting_existing_choices() {
+        let mut defaults = json!({ "schemaVersion": 3, "superSnippet": { "enabled": true, "completionSound": true } });
+        migrate(&mut defaults).unwrap();
+        assert_eq!(defaults["superSnippet"]["disabledApplications"], json!([]));
+
+        let mut saved = json!({
+            "schemaVersion": 3,
+            "superSnippet": { "enabled": true, "completionSound": true, "disabledApplications": ["app:word"] }
+        });
+        migrate(&mut saved).unwrap();
+        assert_eq!(saved["superSnippet"]["disabledApplications"], json!(["app:word"]));
     }
 
     #[test]

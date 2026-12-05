@@ -59,24 +59,43 @@ pub fn windows(apps: &[String]) -> Option<Vec<OpenWindow>> {
     let mut process = |pid: u32| processes.entry(pid).or_insert_with(|| Process::read(pid)).clone();
     let open = listed()
         .into_iter()
-        .map(|hwnd| {
-            let shown_by = process(pid_of(hwnd));
-            let app_id = window_app_id(hwnd)
-                .or(shown_by.app_id)
-                // a Store app's frame belongs to ApplicationFrameHost; the app runs the window inside
-                .or_else(|| {
-                    let inside = unsafe { FindWindowExW(Some(hwnd), None, w!("Windows.UI.Core.CoreWindow"), PCWSTR::null()) };
-                    inside.ok().and_then(|inside| process(pid_of(inside)).app_id)
-                })
-                .or_else(|| is_folder_window(hwnd).then(|| FILE_EXPLORER.to_string()));
-            let app = app_of(apps, &programs, app_id.as_deref(), &shown_by.exe).cloned();
-            OpenWindow { app_id: app.or(app_id).unwrap_or(shown_by.exe), focused: hwnd == active, hwnd: hwnd.0 as isize }
-        })
+        .map(|hwnd| OpenWindow { app_id: app_of_window(hwnd, apps, &programs, &mut process), focused: hwnd == active, hwnd: hwnd.0 as isize })
         .collect();
     if com {
         unsafe { CoUninitialize() };
     }
     Some(open)
+}
+
+/// The app of the window in front, told as [`windows`] tells them: one of
+/// `apps` when it is one of them. None when no window is in front.
+pub fn foreground_app(apps: &[String]) -> Option<String> {
+    let active = unsafe { GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) };
+    if active.is_invalid() {
+        return None;
+    }
+    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+    let app = app_of_window(active, apps, &programs(apps), &mut Process::read);
+    if com {
+        unsafe { CoUninitialize() };
+    }
+    Some(app)
+}
+
+/// Which app a window is: by the AppUserModelID it carries or its program's,
+/// told to one of `apps` where it is one of them, else that ID or the program.
+fn app_of_window(hwnd: HWND, apps: &[String], programs: &[Option<String>], process: &mut impl FnMut(u32) -> Process) -> String {
+    let shown_by = process(pid_of(hwnd));
+    let app_id = window_app_id(hwnd)
+        .or(shown_by.app_id)
+        // a Store app's frame belongs to ApplicationFrameHost; the app runs the window inside
+        .or_else(|| {
+            let inside = unsafe { FindWindowExW(Some(hwnd), None, w!("Windows.UI.Core.CoreWindow"), PCWSTR::null()) };
+            inside.ok().and_then(|inside| process(pid_of(inside)).app_id)
+        })
+        .or_else(|| is_folder_window(hwnd).then(|| FILE_EXPLORER.to_string()));
+    let app = app_of(apps, programs, app_id.as_deref(), &shown_by.exe).cloned();
+    app.or(app_id).unwrap_or(shown_by.exe)
 }
 
 /// Which of the apps a window is, much as the taskbar groups windows: by the

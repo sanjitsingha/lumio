@@ -13,6 +13,7 @@ const COMMANDS: &[&str] = &[
     "get_index_status",
     "rebuild_index",
     "get_commands",
+    "get_installed_applications",
     // spotlight window
     "hide_spotlight",
     "set_spotlight_height",
@@ -71,8 +72,6 @@ const COMMANDS: &[&str] = &[
     "duplicate_snippet",
     "preview_snippet",
     "copy_snippet",
-    "import_snippets",
-    "export_snippets",
     "get_system_appearance",
     "get_browsers",
     "clear_cache",

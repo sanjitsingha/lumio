@@ -4,6 +4,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
+
 use super::fuzzy::{fold, CONTIGUOUS_MATCH};
 use super::types::{ExecuteMode, ResultAction, ResultIcon, ResultKind, SearchResult};
 use super::{hex_key, ExecutedItem, SearchContext, SearchProvider};
@@ -35,6 +37,15 @@ pub struct DiscoveredApp {
     pub target: String,
     /// The app's own actions in the order it lists them.
     pub actions: Vec<AppAction>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplicationChoice {
+    pub id: String,
+    pub name: String,
+    /// As Spotlight draws it.
+    pub icon: ResultIcon,
 }
 
 /// An action the app declares itself: a `[Desktop Action …]` group on Linux,
@@ -114,6 +125,19 @@ impl AppIndex {
         entries
             .iter()
             .map(|e| SearchResult { actions: Vec::new(), ..to_result(&e.app, 0.0) })
+            .collect()
+    }
+
+    pub fn application_choices(&self) -> Vec<ApplicationChoice> {
+        self.entries
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(|entry| ApplicationChoice {
+                id: entry.app.key.clone(),
+                name: entry.app.name.clone(),
+                icon: icon_for(&entry.app),
+            })
             .collect()
     }
 

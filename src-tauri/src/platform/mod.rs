@@ -34,23 +34,6 @@ pub struct Alert<'a> {
     pub sound: bool,
 }
 
-/// What a file dialog (`file_dialog::ask`) asks for.
-#[derive(Clone, Copy)]
-pub enum FileAsk<'a> {
-    Folder,
-    /// A file of this kind to open.
-    Open(FileKind<'a>),
-    /// Where to save a file of this kind, with the name it is given at first.
-    Save(FileKind<'a>, &'a str),
-}
-
-/// The files a dialog shows: their kind's name ("Snippets") and extension ("json").
-#[derive(Clone, Copy)]
-pub struct FileKind<'a> {
-    pub name: &'a str,
-    pub extension: &'a str,
-}
-
 /// A web browser that can open links (Settings → Spotlight → Browser for web searches).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

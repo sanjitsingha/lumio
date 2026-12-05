@@ -1,5 +1,5 @@
 //! The snippets themselves: what one is, what makes one valid, and how they
-//! are kept (`snippets.json` in Lummo's data folder), imported and exported.
+//! are kept (`snippets.json` in Lummo's data folder).
 
 use std::path::Path;
 
@@ -81,29 +81,6 @@ impl Check {
     pub fn summary(&self) -> String {
         self.errors.iter().map(|p| p.message.as_str()).collect::<Vec<_>>().join(" ")
     }
-}
-
-/// A snippet as exported and imported: Raycast's snippet format.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Portable {
-    pub name: String,
-    pub text: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub keyword: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tags: Vec<String>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ImportSummary {
-    pub imported: usize,
-    /// Already there: the same name and text.
-    pub skipped: usize,
-    /// Without a name or text, or too long.
-    pub invalid: usize,
-    /// Imported without their keyword, which another snippet has or which is not valid.
-    pub keyword_dropped: Vec<String>,
 }
 
 /// Why a keyword cannot be one; none when it can.
@@ -307,69 +284,6 @@ impl Store {
         Some(copy)
     }
 
-    /// Adds snippets from an export: Raycast's list of `{ name, text, keyword, tags }`,
-    /// or Lummo's own file. One already there (same name and text) is skipped;
-    /// one whose keyword is taken comes in without it.
-    pub fn import(&mut self, json: &str, seconds: u64, mut new_id: impl FnMut() -> String) -> Result<ImportSummary, String> {
-        let value: Value = serde_json::from_str(json).map_err(|_| "This is not a snippets file: it is not JSON.".to_string())?;
-        let items = match value {
-            Value::Array(items) => items,
-            Value::Object(mut file) => match file.remove("snippets") {
-                Some(Value::Array(items)) => items,
-                _ => return Err("This is not a snippets file: it has no list of snippets.".into()),
-            },
-            _ => return Err("This is not a snippets file: it has no list of snippets.".into()),
-        };
-        let mut summary = ImportSummary::default();
-        for item in items {
-            let Ok(portable) = serde_json::from_value::<Portable>(item) else {
-                summary.invalid += 1;
-                continue;
-            };
-            let name = portable.name.trim().to_string();
-            if name.is_empty() || name.chars().count() > MAX_NAME || portable.text.trim().is_empty() || portable.text.chars().count() > MAX_TEXT {
-                summary.invalid += 1;
-                continue;
-            }
-            if self.snippets.iter().any(|s| s.name == name && s.text == portable.text) {
-                summary.skipped += 1;
-                continue;
-            }
-            let mut keyword = clean_keyword(portable.keyword.as_deref());
-            if let Some(k) = &keyword {
-                if keyword_problem(k).is_some() || self.snippets.iter().any(|s| s.keyword.as_deref() == Some(k.as_str())) {
-                    summary.keyword_dropped.push(name.clone());
-                    keyword = None;
-                }
-            }
-            self.snippets.push(Snippet {
-                id: new_id(),
-                name,
-                text: portable.text,
-                keyword,
-                tags: clean_tags(&portable.tags),
-                pinned: false,
-                use_count: 0,
-                last_used_at: None,
-                created_at: seconds,
-                updated_at: seconds,
-            });
-            summary.imported += 1;
-        }
-        Ok(summary)
-    }
-
-    /// The snippets with these ids (all of them for none), in Raycast's format, and how many they are.
-    pub fn export(&self, ids: Option<&[String]>) -> (String, usize) {
-        let chosen: Vec<Portable> = self
-            .snippets
-            .iter()
-            .filter(|s| ids.is_none_or(|ids| ids.contains(&s.id)))
-            .map(|s| Portable { name: s.name.clone(), text: s.text.clone(), keyword: s.keyword.clone(), tags: s.tags.clone() })
-            .collect();
-        (serde_json::to_string_pretty(&chosen).unwrap_or_else(|_| "[]".into()), chosen.len())
-    }
-
     /// Counts a use of the snippet, which ranks it higher; false when it is gone.
     pub fn used(&mut self, id: &str, seconds: u64) -> bool {
         let Some(snippet) = self.snippets.iter_mut().find(|s| s.id == id) else { return false };
@@ -513,57 +427,6 @@ mod tests {
         let mut gone = draft("X", "y", None);
         gone.id = Some("s1".into());
         assert_eq!(errors(&store.save(&gone, morning(), 1, String::new).unwrap_err()), [("name", "This snippet was deleted.")]);
-    }
-
-    #[test]
-    fn imports_raycast_snippets() {
-        let mut store = store(&[("Hospital address", "KINS Hospital", Some(";addr"))]);
-        let json = r#"[
-            { "name": "Hospital address", "text": "KINS Hospital", "keyword": ";addr" },
-            { "name": "Second address", "text": "Other place", "keyword": ";addr" },
-            { "name": "Today", "text": "{date format=\"dd-MM-yyyy\"}", "keyword": ";td", "tags": ["dates"] },
-            { "name": "Bad keyword", "text": "x", "keyword": "a b" },
-            { "name": "", "text": "no name" },
-            { "text": "no name at all" },
-            { "name": "Today", "text": "{date format=\"dd-MM-yyyy\"}", "keyword": ";td2" },
-            42
-        ]"#;
-        let mut n = 0;
-        let summary = store
-            .import(json, 500, || {
-                n += 1;
-                format!("i{n}")
-            })
-            .unwrap();
-        assert_eq!(
-            summary,
-            ImportSummary { imported: 3, skipped: 2, invalid: 3, keyword_dropped: vec!["Second address".into(), "Bad keyword".into()] }
-        );
-        let today = store.all().iter().find(|s| s.name == "Today").unwrap();
-        assert_eq!((today.keyword.as_deref(), today.tags.as_slice()), (Some(";td"), ["dates".to_string()].as_slice()));
-
-        // Lummo's own file imports too; anything else says what it is not
-        assert_eq!(store.import(r#"{ "version": 1, "snippets": [] }"#, 1, String::new).unwrap(), ImportSummary::default());
-        assert!(store.import("not json", 1, String::new).is_err());
-        assert!(store.import(r#"{ "a": 1 }"#, 1, String::new).is_err());
-    }
-
-    #[test]
-    fn exports_what_imports() {
-        let mut store = store(&[("Address", "KINS Hospital", Some(";addr")), ("Plain", "Just text", None)]);
-        store.save(&Draft { id: Some("s2".into()), name: "Plain".into(), text: "Just text".into(), keyword: None, tags: vec!["misc".into()] }, morning(), 1, String::new).unwrap();
-        let (json, count) = store.export(None);
-        assert_eq!(count, 2);
-        let back: Vec<Portable> = serde_json::from_str(&json).unwrap();
-        assert_eq!(back[0], Portable { name: "Address".into(), text: "KINS Hospital".into(), keyword: Some(";addr".into()), tags: vec![] });
-        assert_eq!(back[1].tags, ["misc"]);
-        assert!(!json.contains("\"keyword\": null"));
-        let (json_one, one) = store.export(Some(&["s2".to_string()]));
-        let only: Vec<Portable> = serde_json::from_str(&json_one).unwrap();
-        assert_eq!((only.len(), one), (1, 1));
-
-        let mut other = Store::default();
-        assert_eq!(other.import(&json, 1, || uuid::Uuid::new_v4().to_string()).unwrap().imported, 2);
     }
 
     #[test]

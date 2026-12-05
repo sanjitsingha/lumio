@@ -154,6 +154,8 @@ fn setup(app: &mut tauri::App, launch: cli::Launch, plugin_map: PluginShortcutMa
     if let Err(e) = paths.ensure_dirs() {
         log::error!("could not create application folders: {e}");
     }
+    #[cfg(windows)]
+    platform::windows::restore::init(&paths.data_dir);
     let loaded = storage::settings::load_settings(&paths.settings_file());
     let settings = loaded.settings;
     log::info!(
@@ -337,6 +339,7 @@ pub fn run() {
             commands::search::get_index_status,
             commands::search::rebuild_index,
             commands::search::get_commands,
+            commands::search::get_installed_applications,
             commands::window::hide_spotlight,
             commands::window::set_spotlight_height,
             commands::window::open_settings_window,
@@ -385,8 +388,6 @@ pub fn run() {
             commands::snippets::duplicate_snippet,
             commands::snippets::preview_snippet,
             commands::snippets::copy_snippet,
-            commands::snippets::import_snippets,
-            commands::snippets::export_snippets,
             commands::system::get_system_appearance,
             commands::system::get_browsers,
             commands::system::clear_cache,

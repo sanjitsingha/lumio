@@ -16,6 +16,7 @@ export const api = {
   getIndexStatus: () => invoke("get_index_status"),
   rebuildIndex: () => invoke("rebuild_index"),
   getCommands: () => invoke("get_commands"),
+  getInstalledApplications: () => invoke("get_installed_applications"),
 
   // windows
   hideSpotlight: () => invoke("hide_spotlight"),
@@ -96,10 +97,6 @@ export const api = {
    */
   previewSnippet: (text, name = null, values = null) => invoke("preview_snippet", { text, name, values }),
   copySnippet: (id, values = {}) => invoke("copy_snippet", { id, values }),
-  /** The system's open dialog; `{ imported, skipped, invalid, keywordDropped }`, or null when the user cancels. */
-  importSnippets: () => invoke("import_snippets"),
-  /** The system's save dialog; `{ count, fileName }`, or null when the user cancels. `ids` null: all of them. */
-  exportSnippets: (ids = null) => invoke("export_snippets", { ids }),
 
   // AI
   connectAi: (provider, key) => invoke("connect_ai", { provider, key }),

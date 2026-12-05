@@ -3,9 +3,11 @@
 //! other snippets (`placeholder`).
 //!
 //! The snippets are kept in `snippets.json` in Lummo's data folder (`store`),
-//! checked as they are saved, previewed, copied, imported and exported. Every
-//! change is saved at once and told to the page.
+//! checked as they are saved, previewed and copied. Every change is saved at
+//! once and told to the page. A snippet's keyword typed in any app is
+//! replaced by the snippet (`expand`).
 
+mod expand;
 mod placeholder;
 mod store;
 
@@ -18,21 +20,17 @@ use tauri::{AppHandle, Emitter, Manager};
 use time::{OffsetDateTime, PlainDateTime, SignedDuration};
 
 use crate::app_state::AppState;
-use crate::platform::{self, FileAsk, FileKind};
 use crate::storage::history::now_secs;
-use crate::window_manager::{self, SETTINGS};
+use crate::window_manager;
 use crate::{clips, events};
 use placeholder::{Context, Rendered};
 use store::Store;
-pub use store::{Check, Draft, ImportSummary, Snippet};
+pub use store::{Check, Draft, Snippet};
+#[cfg(windows)]
+pub use expand::Key;
 
 /// Super Snippet's page in the Lummo window.
 const PANE: &str = "supersnippet";
-/// The files the import and export dialogs show.
-const SNIPPETS_FILE: FileKind<'static> = FileKind { name: "Snippets", extension: "json" };
-/// A bigger file is not an export of snippets.
-const MAX_IMPORT: u64 = 32 * 1024 * 1024;
-
 struct Snippets {
     path: PathBuf,
     store: Mutex<Store>,
@@ -42,7 +40,10 @@ pub fn start(app: &AppHandle) {
     let path = app.state::<AppState>().paths.data_dir.join("snippets.json");
     let store = Store::load(&path);
     log::info!("snippets: {} loaded", store.all().len());
+    let snippets = store.all().to_vec();
     app.manage(Snippets { path, store: Mutex::new(store) });
+    app.manage(expand::Expansion::default());
+    expand::update(app, &snippets);
 }
 
 /// Opens Super Snippet's page in the Lummo window.
@@ -72,11 +73,12 @@ fn local_now() -> PlainDateTime {
     PlainDateTime::new(local.date(), local.time())
 }
 
-/// Saves the snippets and tells the page; done with the store still locked,
-/// so two changes cannot write the file in the wrong order.
+/// Saves the snippets, tells the page and takes in their keywords; done with
+/// the store still locked, so two changes cannot write the file in the wrong order.
 fn changed(app: &AppHandle, store: &Store) -> Result<(), String> {
     store.save_to(&app.state::<Snippets>().path).map_err(|e| format!("The snippets could not be saved: {e}"))?;
     let _ = app.emit(events::SNIPPETS_CHANGED, store.all());
+    expand::update(app, store.all());
     Ok(())
 }
 
@@ -194,9 +196,9 @@ impl Context for Using<'_> {
     }
 }
 
-/// Puts a snippet on the clipboard, filled in, and counts the use. Reading
-/// the clipboard waits for the main thread on Linux, so this is never called there.
-pub fn copy(app: &AppHandle, id: &str, values: &HashMap<String, String>) -> Result<(), String> {
+/// A snippet filled in to be put in: the clipboard as it is now, and the
+/// values typed for its arguments (an argument with none takes its default).
+fn fill(app: &AppHandle, id: &str, values: &HashMap<String, String>) -> Result<(Snippet, Rendered), String> {
     // filled in without the lock held, as reading the clipboard can take a moment
     let (snippet, all) = {
         let store = lock(app);
@@ -204,70 +206,33 @@ pub fn copy(app: &AppHandle, id: &str, values: &HashMap<String, String>) -> Resu
     };
     let ctx = Using { app, snippets: &all, values, now: local_now() };
     let rendered = placeholder::render(&snippet.text, Some(&snippet.name), &ctx)?;
-    clips::put_text(app, &rendered.text)?;
+    Ok((snippet, rendered))
+}
+
+/// After a snippet was put in: the chime, if it is on, and the use counted.
+fn used(app: &AppHandle, id: &str) {
+    if app.state::<AppState>().settings().super_snippet.completion_sound {
+        crate::focus::play_completion_sound(app);
+    }
     let mut store = lock(app);
     if store.used(id, now_secs()) {
         if let Err(e) = changed(app, &store) {
             log::warn!("snippets: a use was not saved: {e}");
         }
     }
+}
+
+/// Puts a snippet on the clipboard, filled in, and counts the use. Reading
+/// the clipboard waits for the main thread on Linux, so this is never called there.
+pub fn copy(app: &AppHandle, id: &str, values: &HashMap<String, String>) -> Result<(), String> {
+    let (_, rendered) = fill(app, id, values)?;
+    clips::put_text(app, &rendered.text)?;
+    used(app, id);
     Ok(())
 }
 
-/// Where the import and export dialogs start.
-fn documents(app: &AppHandle) -> PathBuf {
-    app.path().document_dir().or_else(|_| app.path().home_dir()).unwrap_or_default()
-}
-
-/// Asks for an export (Raycast's or Lummo's) and adds its snippets; none when
-/// the user cancels. The dialog waits for the user, so this is never called on
-/// the main thread.
-pub fn import(app: &AppHandle) -> Result<Option<ImportSummary>, String> {
-    let asked = platform::file_dialog::ask(app, SETTINGS, "Import Snippets", &documents(app), FileAsk::Open(SNIPPETS_FILE))?;
-    let Some(path) = asked else { return Ok(None) };
-    let unreadable = |e: std::io::Error| format!("The file could not be read: {e}");
-    if std::fs::metadata(&path).map_err(unreadable)?.len() > MAX_IMPORT {
-        return Err("This is not a snippets file: it is far too big.".into());
-    }
-    let text = String::from_utf8(std::fs::read(&path).map_err(unreadable)?)
-        .map_err(|_| "This is not a snippets file: it is not text.".to_string())?;
-    // some editors start a file with a byte order mark
-    let json = text.strip_prefix('\u{feff}').unwrap_or(&text);
-
-    let mut store = lock(app);
-    let summary = store.import(json, now_secs(), new_id)?;
-    if summary.imported > 0 {
-        changed(app, &store)?;
-    }
-    log::info!("snippets: imported {}, skipped {}, invalid {}", summary.imported, summary.skipped, summary.invalid);
-    Ok(Some(summary))
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Exported {
-    count: usize,
-    file_name: String,
-}
-
-/// Asks where to save the snippets with these ids (all for none), in the
-/// format Raycast and Lummo import, and saves them there; none when the user
-/// cancels. The dialog waits for the user, so this is never called on the main thread.
-pub fn export(app: &AppHandle, ids: Option<&[String]>) -> Result<Option<Exported>, String> {
-    let (json, count) = lock(app).export(ids);
-    if count == 0 {
-        return Err("There are no snippets to export.".into());
-    }
-    let what = FileAsk::Save(SNIPPETS_FILE, "Snippets.json");
-    let Some(mut path) = platform::file_dialog::ask(app, SETTINGS, "Export Snippets", &documents(app), what)? else {
-        return Ok(None);
-    };
-    // GTK's dialog keeps a name as it was typed; the import dialog shows only .json files
-    if path.extension().is_none() && !path.with_extension("json").exists() {
-        path.set_extension("json");
-    }
-    std::fs::write(&path, json).map_err(|e| format!("The snippets could not be saved: {e}"))?;
-    log::info!("snippets: exported {count}");
-    let file_name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    Ok(Some(Exported { count, file_name }))
+/// Super Snippet's settings changed: keywords are watched for while it is on.
+pub fn settings_changed(app: &AppHandle) {
+    let snippets = list(app);
+    expand::update(app, &snippets);
 }

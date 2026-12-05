@@ -13,7 +13,7 @@ use crate::shortcuts::accelerator::Accelerator;
 use crate::shortcuts::actions::{self, ShortcutAction, SlotInfo, SLOTS};
 
 /// Current settings schema. Bump together with a new entry in `migrate::MIGRATIONS`.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -25,6 +25,7 @@ pub struct Settings {
     pub commands: CommandSettings,
     pub caps_lock: CapsLockSettings,
     pub appearance: AppearanceSettings,
+    pub super_snippet: SuperSnippetSettings,
     pub notch: NotchSettings,
     pub ai: AiSettings,
     pub auto_quit: AutoQuitSettings,
@@ -36,7 +37,8 @@ pub struct Settings {
 }
 
 /// The sections `Settings` reads; any other top-level key is kept in `unknown`.
-const SECTIONS: &[&str] = &["schemaVersion", "general", "spotlight", "shortcuts", "commands", "capsLock", "appearance", "notch", "ai", "autoQuit"];
+const SECTIONS: &[&str] =
+    &["schemaVersion", "general", "spotlight", "shortcuts", "commands", "capsLock", "appearance", "superSnippet", "notch", "ai", "autoQuit"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -48,6 +50,7 @@ impl Default for Settings {
             commands: CommandSettings::default(),
             caps_lock: CapsLockSettings::default(),
             appearance: AppearanceSettings::default(),
+            super_snippet: SuperSnippetSettings::default(),
             notch: NotchSettings::default(),
             ai: AiSettings::default(),
             auto_quit: AutoQuitSettings::default(),
@@ -357,6 +360,24 @@ pub struct AppearanceSettings {
     pub text_size: TextSize,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SuperSnippetSettings {
+    pub enabled: bool,
+    pub completion_sound: bool,
+    pub disabled_applications: Vec<String>,
+}
+
+impl Default for SuperSnippetSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            completion_sound: true,
+            disabled_applications: Vec::new(),
+        }
+    }
+}
+
 impl Default for AppearanceSettings {
     fn default() -> Self {
         Self { theme: AppearanceMode::Dark, accent: Accent::Blue, motion: MotionPreference::System, text_size: TextSize::Medium }
@@ -485,6 +506,7 @@ impl Settings {
         settings.commands = section(obj, "commands", &mut warnings);
         settings.caps_lock = section(obj, "capsLock", &mut warnings);
         settings.appearance = section(obj, "appearance", &mut warnings);
+        settings.super_snippet = section(obj, "superSnippet", &mut warnings);
         settings.notch = section(obj, "notch", &mut warnings);
         settings.ai = section(obj, "ai", &mut warnings);
         settings.auto_quit = section(obj, "autoQuit", &mut warnings);
@@ -786,6 +808,30 @@ mod tests {
         let json = serde_json::to_string(&settings).unwrap();
         let back: Settings = serde_json::from_str(&json).unwrap();
         assert_eq!(settings, back);
+    }
+
+    #[test]
+    fn super_snippet_can_be_disabled_and_round_trips() {
+        let off = apply_patch(
+            &Settings::default(),
+            &json!({
+                "superSnippet": {
+                    "enabled": false,
+                    "completionSound": false,
+                    "disabledApplications": ["app:word"]
+                }
+            }),
+        )
+        .unwrap();
+        assert!(!off.super_snippet.enabled);
+        assert!(!off.super_snippet.completion_sound);
+        assert_eq!(off.super_snippet.disabled_applications, ["app:word"]);
+        assert_eq!(
+            Settings::from_value_lenient(&serde_json::to_value(&off).unwrap())
+                .0
+                .super_snippet,
+            off.super_snippet
+        );
     }
 
     #[test]

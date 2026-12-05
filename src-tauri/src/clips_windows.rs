@@ -34,8 +34,8 @@ use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
 };
 use windows::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber, IsClipboardFormatAvailable,
-    OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardSequenceNumber,
+    IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::Ole::{CF_BITMAP, CF_DIB, CF_HDROP, CF_UNICODETEXT, DROPEFFECT_COPY};
@@ -481,6 +481,74 @@ pub fn history_text(app: &AppHandle, index: usize) -> Option<String> {
 pub fn put_text(app: &AppHandle, text: &str) -> Result<(), String> {
     let state = app.try_state::<ClipState>().ok_or("The clipboard is not available.")?;
     write(&[(u32::from(CF_UNICODETEXT.0), utf16_nul(text))], HWND(state.owner as *mut c_void))
+}
+
+/// How long the app in front has to read the clipboard after Ctrl+V, before
+/// it gets back what it held.
+const PASTE_READ_TIME: Duration = Duration::from_millis(300);
+
+/// Puts `text` into the app in front through the clipboard: the text goes on
+/// it, kept out of every clipboard history, `paste` presses Ctrl+V, and once
+/// the app has had time to read it the clipboard gets back what it held.
+pub fn paste_text(app: &AppHandle, text: &str, paste: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    let state = app.try_state::<ClipState>().ok_or("The clipboard is not available.")?;
+    let before = snapshot();
+    let mut formats = vec![(u32::from(CF_UNICODETEXT.0), utf16_nul(&windows_lines(text)))];
+    formats.extend(passing());
+    state.put(&formats)?;
+    let pasted = paste();
+    std::thread::sleep(PASTE_READ_TIME);
+    match before {
+        // the histories have it already, so it goes back kept out of them too
+        Some(mut held) if !held.is_empty() => {
+            let marks = passing();
+            held.retain(|(format, _)| !marks.iter().any(|(mark, _)| mark == format));
+            held.extend(marks);
+            state.put(&held)?;
+        }
+        Some(_) => state.put(&[])?,
+        // it could not be read, so there is nothing to put back
+        None => {}
+    }
+    pasted
+}
+
+/// Marks what is on the clipboard for a moment only: Lummo's history, Windows'
+/// clipboard history and its cloud clipboard leave it out, as they do a password manager's.
+fn passing() -> [(u32, Vec<u8>); 3] {
+    [
+        (register(w!("ExcludeClipboardContentFromMonitorProcessing")), vec![0]),
+        (register(w!("CanIncludeInClipboardHistory")), 0u32.to_le_bytes().to_vec()),
+        (register(w!("CanUploadToCloudClipboard")), 0u32.to_le_bytes().to_vec()),
+    ]
+}
+
+/// Everything on the clipboard, format by format; none when it cannot be opened.
+fn snapshot() -> Option<Vec<(u32, Vec<u8>)>> {
+    let _open = OpenClipboardGuard::open(None)?;
+    let mut formats = Vec::new();
+    let mut format = 0;
+    loop {
+        format = unsafe { EnumClipboardFormats(format) };
+        if format == 0 {
+            return Some(formats);
+        }
+        if let Some(bytes) = (!held_by_handle(format)).then(|| global_bytes(format)).flatten() {
+            formats.push((format, bytes));
+        }
+    }
+}
+
+/// Formats held as a handle that is not memory (a bitmap, a metafile, a
+/// palette, an app's own), which cannot be copied as bytes. Windows makes a
+/// bitmap again from the DIB, which is.
+fn held_by_handle(format: u32) -> bool {
+    matches!(format, 2 | 3 | 9 | 14 | 0x80 | 0x82 | 0x83 | 0x8E) || (0x200..=0x3FF).contains(&format)
+}
+
+/// Line breaks as Windows apps read them from the clipboard.
+fn windows_lines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\n', "\r\n")
 }
 
 /// `lummo-icon://localhost/clip/<id>`: only what is in the history can be asked for.

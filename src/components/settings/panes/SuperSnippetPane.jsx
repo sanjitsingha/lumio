@@ -1,59 +1,105 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowLeft,
+  Bold,
   Braces,
+  Calculator,
+  Calendar,
+  CalendarClock,
+  CalendarDays,
   ChevronDown,
-  CircleCheck,
-  CircleHelp,
+  ClipboardPaste,
+  Clock,
   Copy,
   CopyPlus,
-  FileDown,
-  FileUp,
+  Fingerprint,
+  Italic,
+  Link,
   Pencil,
   Pin,
   PinOff,
   Plus,
-  Search,
+  Scissors,
+  Strikethrough,
+  TextCursor,
+  TextCursorInput,
   Trash2,
+  Underline,
   X,
 } from "lucide-react";
-import { Button, Select } from "../../common/controls";
+import { Button, Group, Row, Select, ToggleRow } from "../../common/controls";
 import { MenuButton } from "../../common/Menu";
 import { PANES, PaneIcon } from "../Sidebar";
-import { PageMenu } from "../PageMenu";
+import { ResultIcon } from "../../spotlight/ResultIcon";
+import { PageHelp } from "../PageMenu";
+import { useSettings, useUpdateSettings } from "../../../hooks/useSettings";
 import { useSnippets } from "../../../hooks/useSnippets";
 import { api, errorMessage } from "../../../services/tauri";
 import { toast } from "../../../stores/toastStore";
 import {
+  FORMATS,
+  KEYWORD_PREFIX,
   MAX_TEXT,
   PLACEHOLDERS,
   allTags,
+  applyFormat,
   characterCount,
   draftOf,
   firstLine,
   formOf,
-  importLines,
   insertPlaceholder,
   isChanged,
+  matchPlaceholders,
+  placeholderTyped,
   problemsOf,
   searchSnippets,
   snippetCount,
   splitAtCursor,
   startingValues,
 } from "../../../utils/snippets";
+import { caretPoint } from "../../../utils/caret";
 import { cx } from "../../../utils/cx";
 
 const pane = PANES.find((p) => p.id === "supersnippet");
-/** The search field: a line under it, as Download Any's link field has. */
-const FIELD =
-  "h-[34px] rounded-none border-b border-separator-strong bg-transparent text-[13px] text-label outline-none placeholder:text-tertiary focus:border-accent";
-/** The editor's boxes. */
+/** The editor's boxes: a thin light gray border, no shadow. */
 const INPUT =
-  "w-full rounded-[5px] bg-surface px-2.5 py-[6px] text-[13px] text-label shadow-control outline-none placeholder:text-tertiary dark:bg-raised";
+  "w-full rounded-[5px] border border-separator-strong bg-surface px-2.5 py-[5px] text-[13px] text-label outline-none placeholder:text-tertiary dark:bg-raised";
+/** The boxes for a snippet's values in the list, raised like the dropdowns beside them. */
+const VALUE_INPUT =
+  "w-full rounded-[5px] bg-surface px-2.5 text-[13px] text-label shadow-control outline-none placeholder:text-tertiary dark:bg-raised";
 /** The tag filter's button: no background, gray under the pointer. */
 const SELECT = "h-[30px] justify-between rounded-[7px] px-2.5 enabled:hover:bg-fill-strong";
+/** An installed app's icon in the list of disabled applications and in its menu. */
+const APP_ICON = 16;
+/** Menu entries' icons by app, so each stays the same component from one render to the next. */
+const appIcons = new WeakMap();
+/** A menu entry's icon (`Menu` draws it as a component) showing an app's icon as Spotlight does. */
+const appIcon = (app) => {
+  if (!appIcons.has(app)) {
+    appIcons.set(app, function AppIcon() {
+      return <ResultIcon icon={app.icon} size={APP_ICON} />;
+    });
+  }
+  return appIcons.get(app);
+};
+/** The "Insert Placeholder" menu's icons, by placeholder. */
+const PLACEHOLDER_ICONS = {
+  Date: Calendar,
+  Time: Clock,
+  "Date and Time": CalendarClock,
+  Day: CalendarDays,
+  Clipboard: ClipboardPaste,
+  Cursor: TextCursor,
+  Argument: TextCursorInput,
+  Snippet: Scissors,
+  UUID: Fingerprint,
+  Calculator,
+};
+/** The Text box's formatting buttons' icons. */
+const FORMAT_ICONS = { bold: Bold, italic: Italic, underline: Underline, strikethrough: Strikethrough, link: Link };
 /** What the page was doing, kept while other pages are shown. */
-let kept = { query: "", tag: null, selectedId: null, editing: null };
+let kept = { tag: null, selectedId: null, editing: null };
 
 /** Ctrl with a letter (and Shift when `shift`), nothing else. */
 const chord = (e, letter, shift = false) =>
@@ -64,6 +110,7 @@ function Header() {
     <div className="flex flex-col items-center pt-8 pb-8 text-center">
       <PaneIcon icon={pane.icon} size={96} />
       <h1 className="mt-3 text-[22px] font-semibold tracking-[-0.01em] text-label">{pane.label}</h1>
+      <p className="mt-1 text-[12px] text-secondary">Super snippet provides quick access to short snippet of text, code, etc.</p>
     </div>
   );
 }
@@ -100,8 +147,8 @@ function Caret() {
 function PreviewBox({ preview }) {
   const rendered = preview?.rendered;
   let body = null;
-  if (preview?.error) body = <span className="font-sans text-tertiary">No preview while the text has a mistake.</span>;
-  else if (rendered && rendered.text === "") body = <span className="font-sans text-tertiary">Nothing yet.</span>;
+  if (preview?.error) body = <span className="text-tertiary">No preview while the text has a mistake.</span>;
+  else if (rendered && rendered.text === "") body = <span className="text-tertiary">Nothing yet.</span>;
   else if (rendered) {
     const [before, after] = splitAtCursor(rendered.text, rendered.cursorFromEnd);
     body = (
@@ -115,7 +162,7 @@ function PreviewBox({ preview }) {
   return (
     <div
       aria-label="Preview"
-      className="selectable max-h-[220px] min-h-[36px] overflow-y-auto rounded-[5px] border-[0.5px] border-separator bg-bg px-3 py-2 font-mono text-[12px] leading-[18px] break-words whitespace-pre-wrap text-label"
+      className="selectable max-h-[220px] min-h-[36px] overflow-y-auto rounded-[5px] border-[0.5px] border-separator bg-bg px-3 py-2 text-[13px] leading-[19px] break-words whitespace-pre-wrap text-label"
     >
       {body}
     </div>
@@ -149,7 +196,7 @@ function ArgumentFields({ fields, values, onChange, onEnter }) {
               }}
               spellCheck={false}
               autoComplete="off"
-              className={cx(INPUT, "h-[28px] py-0 text-[12.5px]")}
+              className={cx(VALUE_INPUT, "h-[28px] text-[12.5px]")}
             />
           )}
         </label>
@@ -158,68 +205,37 @@ function ArgumentFields({ fields, values, onChange, onEnter }) {
   );
 }
 
-/** What an import did, until it is put away. */
-function Notice({ lines, onDismiss }) {
-  return (
-    <div role="status" className="mb-4 flex gap-2.5 rounded-[6px] bg-surface px-3.5 py-2.5">
-      <CircleCheck size={15} aria-hidden className="mt-px shrink-0 text-success" />
-      <div className="flex-1 space-y-0.5 text-[12px] leading-[17px] text-label">
-        {lines.map((line) => (
-          <p key={line}>{line}</p>
-        ))}
-      </div>
-      <button type="button" aria-label="Dismiss" onClick={onDismiss} className="self-start text-secondary hover:text-label">
-        <X size={14} />
-      </button>
-    </div>
-  );
-}
-
-function Empty({ onNew, onImport }) {
-  return (
-    <div className="flex flex-col items-center rounded-[6px] bg-surface px-6 py-8 text-center">
-      <div className="text-[13px] font-medium text-label">No snippets yet</div>
-      <p className="mt-1 max-w-[400px] text-[12px] leading-[17px] text-secondary">
-        Keep the text you write again and again, like an address, a reply or today&apos;s date, and put it in with a few keys.
-      </p>
-      <div className="mt-4 flex gap-1">
-        <PageButton icon={Plus} tone="accent" onClick={onNew}>
-          New Snippet
-        </PageButton>
-        <PageButton icon={FileDown} onClick={onImport}>
-          Import Snippets
-        </PageButton>
-      </div>
-    </div>
-  );
-}
-
 /**
  * The snippets, searched and filtered by tag. The one selected shows what it
  * puts in, asks for its values, and has its commands; Enter copies it.
  */
-function Library({ snippets, notice, onDismissNotice, onNew, onEdit, onImport }) {
-  const [query, setQuery] = useState(kept.query);
+function Library({ snippets, onNew, onEdit }) {
+  const settings = useSettings();
+  const updateSettings = useUpdateSettings();
+  const [applications, setApplications] = useState(null);
   const [tag, setTag] = useState(kept.tag);
   const [selectedId, setSelectedId] = useState(kept.selectedId);
   const [deleting, setDeleting] = useState(null);
   // values typed for each snippet's arguments, by snippet
   const [typed, setTyped] = useState({});
   const [preview, setPreview] = useState(null);
-  const search = useRef(null);
+  const page = useRef(null);
   const rows = useRef(new Map());
   const scrollToSelected = useRef(true);
 
   const tags = useMemo(() => allTags(snippets), [snippets]);
   // a tag no snippet has any more filters nothing
   const activeTag = tag && tags.some((t) => t.toLowerCase() === tag.toLowerCase()) ? tag : null;
-  const results = useMemo(() => searchSnippets(snippets, query, activeTag), [snippets, query, activeTag]);
+  const results = useMemo(() => searchSnippets(snippets, "", activeTag), [snippets, activeTag]);
   const selected = results.find((s) => s.id === selectedId) ?? results[0] ?? null;
   const typedHere = selected ? typed[selected.id] : undefined;
 
   useEffect(() => {
-    kept = { ...kept, query, tag: activeTag, selectedId: selected?.id ?? null };
+    kept = { ...kept, tag: activeTag, selectedId: selected?.id ?? null };
   });
+
+  // the page has the keyboard, for its keys, until something on it is used
+  useEffect(() => page.current?.focus({ preventScroll: true }), []);
 
   useEffect(() => {
     if (!selected) return undefined;
@@ -246,15 +262,25 @@ function Library({ snippets, notice, onDismissNotice, onNew, onEdit, onImport })
   const shown = preview && preview.id === selected?.id ? preview.result : null;
   const fields = shown?.rendered?.fields ?? [];
   const values = startingValues(fields, typedHere);
+  const disabledApplications = settings?.superSnippet?.disabledApplications ?? [];
+  const applicationsById = useMemo(() => new Map((applications ?? []).map((app) => [app.id, app])), [applications]);
+  const availableApplications = (applications ?? []).filter((app) => !disabledApplications.includes(app.id));
+
+  useEffect(() => {
+    let live = true;
+    api
+      .getInstalledApplications()
+      .then((found) => live && setApplications(found))
+      .catch((e) => live && toast.error(errorMessage(e)));
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const select = (id, scroll = false) => {
     scrollToSelected.current = scroll;
     setSelectedId(id);
     setDeleting(null);
-  };
-  const onQuery = (next) => {
-    setQuery(next);
-    select(null);
   };
   const move = (by) => {
     if (results.length === 0) return;
@@ -269,8 +295,9 @@ function Library({ snippets, notice, onDismissNotice, onNew, onEdit, onImport })
   const remove = (snippet) => act(api.deleteSnippet(snippet.id), () => setDeleting(null));
 
   const onKeyDown = (e) => {
-    const inSearch = e.target === search.current;
-    const inField = !inSearch && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA");
+    // the page itself, not one of its buttons or fields
+    const onPage = e.target === page.current;
+    const inField = e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA";
     if (chord(e, "n")) {
       e.preventDefault();
       onNew();
@@ -286,37 +313,20 @@ function Library({ snippets, notice, onDismissNotice, onNew, onEdit, onImport })
     } else if (chord(e, "p", true)) {
       e.preventDefault();
       pin(selected);
-    } else if (inSearch && e.key === "Enter" && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+    } else if (onPage && e.key === "Enter" && !e.ctrlKey && !e.shiftKey && !e.altKey) {
       e.preventDefault();
       copy(selected);
     } else if (!inField && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       move(e.key === "ArrowDown" ? 1 : -1);
-    } else if (inSearch && e.key === "Escape" && query) {
-      e.preventDefault();
-      onQuery("");
     }
   };
 
   return (
-    <div onKeyDown={onKeyDown}>
-      {notice && <Notice lines={notice} onDismiss={onDismissNotice} />}
-      <div className="mb-4 flex items-center gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Search size={14} aria-hidden className="pointer-events-none absolute top-1/2 left-1 -translate-y-1/2 text-tertiary" />
-          <input
-            ref={search}
-            autoFocus
-            value={query}
-            onChange={(e) => onQuery(e.target.value)}
-            placeholder="Search snippets"
-            aria-label="Search snippets"
-            spellCheck={false}
-            autoComplete="off"
-            className={cx(FIELD, "w-full pr-1 pl-6")}
-          />
-        </div>
-        {tags.length > 0 && (
+    // a click on the list leaves the keyboard here
+    <div ref={page} tabIndex={-1} onKeyDown={onKeyDown} className="outline-none">
+      {tags.length > 0 && (
+        <div className="mb-4 flex justify-end">
           <Select
             label="Tag"
             value={activeTag ?? ""}
@@ -327,18 +337,11 @@ function Library({ snippets, notice, onDismissNotice, onNew, onEdit, onImport })
             }}
             buttonClassName={SELECT}
           />
-        )}
-        <PageButton icon={Plus} onClick={onNew} title="New Snippet (Ctrl+N)">
-          New Snippet
-        </PageButton>
-      </div>
+        </div>
+      )}
 
-      {snippets.length === 0 ? (
-        <Empty onNew={onNew} onImport={onImport} />
-      ) : results.length === 0 ? (
-        <p className="px-1 py-6 text-center text-[12.5px] text-secondary">
-          {query.trim() ? `No snippets match “${query.trim()}”.` : "No snippets have this tag."}
-        </p>
+      {snippets.length > 0 && (results.length === 0 ? (
+        <p className="px-1 py-6 text-center text-[12.5px] text-secondary">No snippets have this tag.</p>
       ) : (
         <div role="listbox" aria-label="Snippets" className="overflow-hidden rounded-[6px] bg-surface [&>*+*]:border-t-[0.5px] [&>*+*]:border-separator">
           {results.map((s) => {
@@ -408,28 +411,148 @@ function Library({ snippets, notice, onDismissNotice, onNew, onEdit, onImport })
             );
           })}
         </div>
-      )}
+      ))}
       {snippets.length > 0 && <p className="mt-2 px-1 text-[11.5px] text-tertiary">{snippetCount(snippets.length)}</p>}
+      <Group title="Super Snippet">
+        <ToggleRow
+          label="Enable Super Snippet"
+          checked={settings?.superSnippet?.enabled ?? true}
+          onChange={(enabled) => updateSettings({ superSnippet: { enabled } })}
+        />
+        <ToggleRow
+          label="Completion Sound"
+          description="Play a chime after a snippet is copied or its keyword is replaced."
+          checked={settings?.superSnippet?.completionSound ?? true}
+          onChange={(completionSound) => updateSettings({ superSnippet: { completionSound } })}
+        />
+        <Row label="Disabled Applications">
+          {availableApplications.length > 0 ? (
+            <MenuButton
+              label="Add application"
+              menuLabel="Installed applications"
+              align="end"
+              entries={availableApplications.map((app) => ({
+                label: app.name,
+                icon: appIcon(app),
+                onSelect: () => updateSettings({ superSnippet: { disabledApplications: [...disabledApplications, app.id] } }),
+              }))}
+              className="inline-flex h-[28px] items-center gap-1.5 rounded-[7px] bg-fill-strong px-2.5 text-[12.5px] text-label hover:bg-fill"
+            >
+              <Plus size={13} aria-hidden />
+              Add
+            </MenuButton>
+          ) : (
+            <Button icon={Plus} disabled>
+              Add
+            </Button>
+          )}
+        </Row>
+        {disabledApplications.map((id) => {
+          const app = applicationsById.get(id);
+          const name = app?.name ?? id;
+          return (
+            <div key={id} className="flex items-center gap-2 px-3.5 py-2">
+              {app && <ResultIcon icon={app.icon} size={APP_ICON} />}
+              <span className="mr-auto min-w-0 truncate text-[12px] text-label">{name}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${name} from disabled applications`}
+                title={`Remove ${name}`}
+                onClick={() =>
+                  updateSettings({
+                    superSnippet: { disabledApplications: disabledApplications.filter((disabledId) => disabledId !== id) },
+                  })
+                }
+                className="shrink-0 rounded-[5px] p-1 text-secondary hover:bg-fill-strong hover:text-label"
+              >
+                <X size={14} aria-hidden />
+              </button>
+            </div>
+          );
+        })}
+      </Group>
+      <Group title="Actions">
+        <button
+          type="button"
+          onClick={onNew}
+          className="flex min-h-[44px] w-full items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-fill"
+        >
+          <PaneIcon icon={pane.icon} size={20} />
+          <span className="mr-auto min-w-0 truncate text-[13px] text-label">Create Snippet</span>
+          <span className="shrink-0 text-[12px] text-secondary">Ctrl+N</span>
+        </button>
+      </Group>
     </div>
   );
 }
 
-function Problems({ errors = [], warnings = [], hint }) {
-  if (errors.length === 0 && warnings.length === 0 && !hint) return null;
+/** A field's warnings. Mistakes are not shown under the fields: Save says them. */
+function Problems({ warnings = [] }) {
+  if (warnings.length === 0) return null;
   return (
     <div className="mt-1.5 space-y-1 text-[11.5px] leading-[15px]">
-      {errors.map((m) => (
-        <p key={m} className="text-danger">
-          {m}
-        </p>
-      ))}
       {warnings.map((m) => (
         <p key={m} className="text-warning">
           {m}
         </p>
       ))}
-      {errors.length === 0 && warnings.length === 0 && <p className="text-tertiary">{hint}</p>}
     </div>
+  );
+}
+
+/** Between the list of placeholders and the "{" it is for, and kept from the window's edges. */
+const SUGGEST_GAP = 4;
+const SUGGEST_EDGE = 8;
+
+/**
+ * The placeholders offered at a "{" typed in the Text box (`at`: where the
+ * "{" is drawn on screen), in a layer over the window like a menu: below the
+ * "{", or above it when there is more room there. The Text box keeps the
+ * focus and the keyboard.
+ */
+function PlaceholderSuggestions({ id, at, suggestions, active, onHover, onChoose }) {
+  const list = useRef(null);
+  const [place, setPlace] = useState(null);
+  useLayoutEffect(() => {
+    const { offsetWidth: width, offsetHeight: height } = list.current;
+    const below = window.innerHeight - at.bottom - SUGGEST_GAP - SUGGEST_EDGE;
+    const down = height <= below || below >= at.top;
+    setPlace({
+      left: Math.max(SUGGEST_EDGE, Math.min(at.x, window.innerWidth - width - SUGGEST_EDGE)),
+      top: down ? at.bottom + SUGGEST_GAP : at.top - SUGGEST_GAP - height,
+    });
+  }, [at, suggestions.length]);
+
+  return createPortal(
+    <div
+      ref={list}
+      id={id}
+      role="listbox"
+      aria-label="Placeholders"
+      onMouseDown={(e) => e.preventDefault()}
+      style={place ?? { left: 0, top: 0, visibility: "hidden" }}
+      className="fixed z-50 w-[280px] rounded-[6px] border-[0.5px] border-separator-strong bg-raised p-1 shadow-panel"
+    >
+      {suggestions.map((p, i) => {
+        const Icon = PLACEHOLDER_ICONS[p.label];
+        return (
+          <div
+            key={p.label}
+            id={`${id}-${i}`}
+            role="option"
+            aria-selected={i === active}
+            onMouseEnter={() => onHover(i)}
+            onClick={() => onChoose(p)}
+            className={cx("flex h-[28px] items-center gap-2 rounded-[4px] px-2 text-[12.5px] whitespace-nowrap text-label", i === active && "bg-fill-strong")}
+          >
+            <Icon size={14} aria-hidden className="shrink-0 text-secondary" />
+            <span className="shrink-0">{p.label}</span>
+            <span className="ml-auto min-w-0 truncate pl-3 font-mono text-[11px] text-secondary">{p.insert}</span>
+          </div>
+        );
+      })}
+    </div>,
+    document.body,
   );
 }
 
@@ -437,12 +560,10 @@ function Problems({ errors = [], warnings = [], hint }) {
 function Editor({ editing, onChange, onDone }) {
   const { original, form } = editing;
   const id = original?.id ?? null;
-  const ids = { name: useId(), keyword: useId(), tags: useId(), text: useId() };
+  const ids = { name: useId(), keyword: useId(), text: useId() };
   const fieldRefs = { name: useRef(null), keyword: useRef(null), text: useRef(null) };
   const [check, setCheck] = useState(null);
   const [preview, setPreview] = useState(null);
-  const [touched, setTouched] = useState({});
-  const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
@@ -469,13 +590,7 @@ function Editor({ editing, onChange, onDone }) {
     setLeaving(false);
     onChange({ ...editing, form: { ...form, [key]: value } });
   };
-  const touch = (key) => setTouched((t) => ({ ...t, [key]: true }));
-  // that a name or text is missing is said once it has been left empty, not before
-  const problems = (field) => {
-    const found = problemsOf(check, field);
-    const shown = field === "keyword" || tried || touched[field] || form[field].trim() !== "";
-    return shown ? found : { errors: [], warnings: found.warnings };
-  };
+  const warnings = (field) => problemsOf(check, field).warnings;
 
   const save = () => {
     if (saving) return;
@@ -487,7 +602,7 @@ function Editor({ editing, onChange, onDone }) {
         setCheck(fresh);
         const wrong = fresh.errors[0];
         if (wrong) {
-          setTried(true);
+          toast.error(wrong.message);
           fieldRefs[wrong.field]?.current?.focus();
           return null;
         }
@@ -498,14 +613,90 @@ function Editor({ editing, onChange, onDone }) {
   };
   const leave = () => (isChanged(form, original) ? setLeaving(true) : onDone(null));
 
-  const insert = (placeholder) => {
+  // the Text box changed by `change` (from its text and selection), with the selection it gives
+  const edit = (change) => {
     const area = fieldRefs.text.current;
-    const { text, selection } = insertPlaceholder(form.text, area.selectionStart, area.selectionEnd, placeholder);
+    const { text, selection } = change(form.text, area.selectionStart, area.selectionEnd);
     set("text", text);
     requestAnimationFrame(() => {
       area.focus();
       area.setSelectionRange(...selection);
     });
+  };
+  const insert = (placeholder) => edit((text, start, end) => insertPlaceholder(text, start, end, placeholder));
+  const format = (f) => edit((text, start, end) => applyFormat(text, start, end, f));
+
+  // the placeholders offered once a "{" is typed: where it is and where it is drawn
+  const [suggest, setSuggest] = useState(null);
+  const [caret, setCaret] = useState(0);
+  const [active, setActive] = useState(0);
+  const typed = suggest ? placeholderTyped(form.text, suggest.start, caret) : null;
+  const suggestions = typed == null ? [] : matchPlaceholders(typed);
+  const suggesting = suggestions.length > 0;
+  const chosen = Math.min(active, suggestions.length - 1);
+
+  // put away once the caret has left the word after the "{"
+  useEffect(() => {
+    if (suggest && typed == null) setSuggest(null);
+  }, [suggest, typed]);
+
+  // the list stays where it was put, so it goes when the page or the box scrolls
+  useEffect(() => {
+    if (!suggest) return undefined;
+    const close = () => setSuggest(null);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [suggest]);
+
+  const onTextChange = (e) => {
+    const area = e.target;
+    const at = area.selectionStart;
+    // a "{" just typed opens the list at it
+    if (area.value.length === form.text.length + 1 && area.value[at - 1] === "{" && area.selectionEnd === at) {
+      const point = caretPoint(area, at - 1);
+      const box = area.getBoundingClientRect();
+      const top = box.top + point.top;
+      setSuggest({ start: at - 1, at: { x: box.left + point.left, top, bottom: top + point.height } });
+    }
+    setActive(0);
+    setCaret(at);
+    set("text", area.value);
+  };
+  // the "{" and what was typed after it become the placeholder
+  const choose = (placeholder) => {
+    const { start } = suggest;
+    setSuggest(null);
+    edit((text, _from, end) => insertPlaceholder(text, start, end, placeholder.insert));
+  };
+
+  const onTextKeyDown = (e) => {
+    if (suggesting && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const n = suggestions.length;
+        setActive((chosen + (e.key === "ArrowDown" ? 1 : -1) + n) % n);
+        return;
+      }
+      if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) {
+        e.preventDefault();
+        choose(suggestions[chosen]);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setSuggest(null);
+        return;
+      }
+    }
+    const f = FORMATS.find((x) => chord(e, x.key, !!x.shift));
+    if (f) {
+      e.preventDefault();
+      format(f);
+    }
   };
 
   const onKeyDown = (e) => {
@@ -555,57 +746,47 @@ function Editor({ editing, onChange, onDone }) {
         </div>
       </div>
 
-      <div className="mb-4 grid grid-cols-[minmax(0,1fr)_200px] gap-4">
-        <div className="min-w-0">
-          <label htmlFor={ids.name} className="mb-1.5 block text-[12px] text-secondary">
-            Name
-          </label>
-          <input
-            id={ids.name}
-            ref={fieldRefs.name}
-            autoFocus
-            value={form.name}
-            onChange={(e) => set("name", e.target.value)}
-            onBlur={() => touch("name")}
-            placeholder="Hospital address"
-            spellCheck={false}
-            autoComplete="off"
-            className={INPUT}
-          />
-          <Problems {...problems("name")} />
-        </div>
-        <div className="min-w-0">
-          <label htmlFor={ids.keyword} className="mb-1.5 block text-[12px] text-secondary">
-            Keyword
-          </label>
+      <div className="mb-4">
+        <label htmlFor={ids.name} className="mb-1.5 block text-[12px] text-secondary">
+          Name
+        </label>
+        <input
+          id={ids.name}
+          ref={fieldRefs.name}
+          autoFocus
+          value={form.name}
+          onChange={(e) => set("name", e.target.value)}
+          spellCheck={false}
+          autoComplete="off"
+          className={INPUT}
+        />
+        <Problems warnings={warnings("name")} />
+      </div>
+
+      <div className="mb-4">
+        <label htmlFor={ids.keyword} className="mb-1.5 block text-[12px] text-secondary">
+          Keyword
+        </label>
+        {/* every keyword starts with the "/" before the box; a click on it goes to the box */}
+        <div onClick={() => fieldRefs.keyword.current?.focus()} className={cx(INPUT, "flex cursor-text items-center")}>
+          <span aria-hidden className="shrink-0 text-secondary">
+            {KEYWORD_PREFIX}
+          </span>
           <input
             id={ids.keyword}
             ref={fieldRefs.keyword}
             value={form.keyword}
             onChange={(e) => set("keyword", e.target.value)}
-            placeholder=";addr"
+            aria-describedby={`${ids.keyword}-prefix`}
             spellCheck={false}
             autoComplete="off"
-            className={cx(INPUT, "font-mono text-[12.5px]")}
+            className="min-w-0 flex-1 bg-transparent text-[13px] text-label outline-none"
           />
-          <Problems {...problems("keyword")} hint="Optional. Typed anywhere, it is replaced by the snippet; start it with ; or // so it is not typed by accident." />
+          <span id={`${ids.keyword}-prefix`} className="sr-only">
+            Starts with {KEYWORD_PREFIX}
+          </span>
         </div>
-      </div>
-
-      <div className="mb-4">
-        <label htmlFor={ids.tags} className="mb-1.5 block text-[12px] text-secondary">
-          Tags
-        </label>
-        <input
-          id={ids.tags}
-          value={form.tags}
-          onChange={(e) => set("tags", e.target.value)}
-          placeholder="work, replies"
-          spellCheck={false}
-          autoComplete="off"
-          className={INPUT}
-        />
-        <Problems hint="Optional; separate them with commas." />
+        <Problems warnings={warnings("keyword")} />
       </div>
 
       <div className="mb-4">
@@ -613,33 +794,76 @@ function Editor({ editing, onChange, onDone }) {
           <label htmlFor={ids.text} className="text-[12px] text-secondary">
             Text
           </label>
-          <MenuButton
-            label="Insert Placeholder"
-            entries={PLACEHOLDERS.map((p) => ({ label: p.label, detail: p.insert, code: true, onSelect: () => insert(p.insert) }))}
-            className={(open) =>
-              cx("flex h-[22px] items-center gap-1 rounded-[5px] px-1.5 text-[12px] text-accent hover:bg-fill-strong", open && "bg-fill-strong")
-            }
-          >
-            <Braces size={12} aria-hidden />
-            Insert Placeholder
-            <ChevronDown size={12} aria-hidden />
-          </MenuButton>
           <span className={cx("ml-auto text-[11px] tabular-nums", count > MAX_TEXT ? "text-danger" : "text-tertiary")}>
             {count.toLocaleString("en-US")} / {MAX_TEXT.toLocaleString("en-US")}
           </span>
         </div>
-        <textarea
-          id={ids.text}
-          ref={fieldRefs.text}
-          value={form.text}
-          onChange={(e) => set("text", e.target.value)}
-          onBlur={() => touch("text")}
-          rows={9}
-          spellCheck={false}
-          placeholder="KINS Hospital, Sevoke More, Hill Cart Rd, Siliguri"
-          className={cx(INPUT, "block min-h-[150px] resize-y font-mono text-[12.5px] leading-[19px]")}
-        />
-        <Problems {...problems("text")} />
+        <div className="overflow-hidden rounded-[5px] border border-separator-strong bg-surface dark:bg-raised">
+          <textarea
+            id={ids.text}
+            ref={fieldRefs.text}
+            value={form.text}
+            onChange={onTextChange}
+            onKeyDown={onTextKeyDown}
+            onSelect={(e) => setCaret(e.target.selectionStart)}
+            onBlur={() => setSuggest(null)}
+            aria-autocomplete="list"
+            aria-expanded={suggesting}
+            aria-controls={suggesting ? `${ids.text}-placeholders` : undefined}
+            aria-activedescendant={suggesting ? `${ids.text}-placeholders-${chosen}` : undefined}
+            rows={9}
+            spellCheck={false}
+            className="block min-h-[150px] w-full resize-y bg-transparent px-2.5 py-[5px] text-[13px] leading-[19px] text-label outline-none placeholder:text-tertiary"
+          />
+          <div role="toolbar" aria-label="Formatting" aria-controls={ids.text} className="flex items-center gap-0.5 border-t border-separator px-1 py-1">
+            {FORMATS.map((f) => {
+              const Icon = FORMAT_ICONS[f.id];
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-label={f.label}
+                  title={`${f.label} (${f.keys})`}
+                  // the Text box keeps its selection
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => format(f)}
+                  className="flex h-[24px] w-[24px] items-center justify-center rounded-[4px] text-secondary hover:bg-fill-strong hover:text-label"
+                >
+                  <Icon size={14} aria-hidden />
+                </button>
+              );
+            })}
+            <span aria-hidden className="mx-1 h-[16px] w-px bg-separator-strong" />
+            <MenuButton
+              label="Insert Placeholder"
+              entries={PLACEHOLDERS.map((p) => ({
+                icon: PLACEHOLDER_ICONS[p.label],
+                label: p.label,
+                detail: p.insert,
+                code: true,
+                onSelect: () => insert(p.insert),
+              }))}
+              className={(open) =>
+                cx("flex h-[24px] items-center gap-1 rounded-[4px] px-1.5 text-[12px] text-accent hover:bg-fill-strong", open && "bg-fill-strong")
+              }
+            >
+              <Braces size={12} aria-hidden />
+              Insert Placeholder
+              <ChevronDown size={12} aria-hidden />
+            </MenuButton>
+          </div>
+        </div>
+        {suggesting && (
+          <PlaceholderSuggestions
+            id={`${ids.text}-placeholders`}
+            at={suggest.at}
+            suggestions={suggestions}
+            active={chosen}
+            onHover={setActive}
+            onChoose={choose}
+          />
+        )}
+        <Problems warnings={warnings("text")} />
       </div>
 
       <div className="mb-1.5 text-[12px] text-secondary">Preview</div>
@@ -648,11 +872,53 @@ function Editor({ editing, onChange, onDone }) {
   );
 }
 
+/** The help card's keys, as plain text like the Create Snippet row's. */
+const HELP = [
+  {
+    title: "Snippets",
+    keys: [
+      ["New Snippet", "Ctrl+N"],
+      ["Copy", "Enter"],
+      ["Edit", "Ctrl+E"],
+      ["Duplicate", "Ctrl+D"],
+      ["Pin or Unpin", "Ctrl+Shift+P"],
+    ],
+  },
+  {
+    title: "Writing a Snippet",
+    keys: [["Placeholders", "Type {"], ...FORMATS.map((f) => [f.label, f.keys]), ["Save", "Ctrl+S"], ["Back", "Esc"]],
+  },
+];
+
+/** What the help button at the bottom right tells. */
+function Help() {
+  return (
+    <>
+      <h2 className="text-[13px] font-semibold text-label">Super Snippet</h2>
+      <p className="mt-1 text-[12px] leading-[16px] text-secondary">
+        Keep text you use often, and copy it filled in with the date, the clipboard and values you type.
+      </p>
+      {HELP.map((part) => (
+        <section key={part.title} className="mt-3">
+          <h3 className="mb-1 text-[11.5px] font-medium text-secondary">{part.title}</h3>
+          <dl>
+            {part.keys.map(([what, keys]) => (
+              <div key={what} className="flex h-[22px] items-center justify-between gap-3 text-[12px]">
+                <dt className="text-label">{what}</dt>
+                <dd className="text-secondary">{keys}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </>
+  );
+}
+
 /** Super Snippet: text kept to be put in quickly, filled in with dates, the clipboard and values asked for. */
 export default function SuperSnippetPane() {
   const snippets = useSnippets();
   const [editing, setEditingNow] = useState(kept.editing);
-  const [notice, setNotice] = useState(null);
 
   const setEditing = (next) => {
     kept = { ...kept, editing: next };
@@ -662,20 +928,9 @@ export default function SuperSnippetPane() {
   const edit = (snippet) => setEditing({ original: snippet, form: formOf(snippet) });
   // back to the list, with a snippet just saved shown and selected
   const done = (saved) => {
-    if (saved) kept = { ...kept, query: "", tag: null, selectedId: saved.id };
+    if (saved) kept = { ...kept, tag: null, selectedId: saved.id };
     setEditing(null);
   };
-
-  const importFile = () =>
-    api
-      .importSnippets()
-      .then((summary) => summary && setNotice(importLines(summary)))
-      .catch((e) => toast.error(errorMessage(e)));
-  const exportFile = () =>
-    api
-      .exportSnippets()
-      .then((made) => made && toast.success(`Exported ${snippetCount(made.count)} to ${made.fileName}`))
-      .catch((e) => toast.error(errorMessage(e)));
 
   return (
     <div>
@@ -685,19 +940,13 @@ export default function SuperSnippetPane() {
         <>
           <Header />
           {snippets && (
-            <Library snippets={snippets} notice={notice} onDismissNotice={() => setNotice(null)} onNew={startNew} onEdit={edit} onImport={importFile} />
+            <Library snippets={snippets} onNew={startNew} onEdit={edit} />
           )}
         </>
       )}
-      <PageMenu
-        label="Super Snippet"
-        entries={[
-          { icon: FileDown, label: "Import Snippets…", onSelect: importFile },
-          { icon: FileUp, label: "Export Snippets…", onSelect: exportFile },
-          // not linked to anything yet
-          { icon: CircleHelp, label: "Docs", onSelect: () => {} },
-        ]}
-      />
+      <PageHelp label="Super Snippet Help">
+        <Help />
+      </PageHelp>
     </div>
   );
 }

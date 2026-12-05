@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use tauri::AppHandle;
 
 use crate::error::{AppError, AppResult};
-use crate::snippets::{self, Check, Draft, Exported, ImportSummary, Preview, Snippet};
+use crate::snippets::{self, Check, Draft, Preview, Snippet};
 
 #[tauri::command]
 pub fn get_snippets(app: AppHandle) -> Vec<Snippet> {
@@ -48,18 +48,6 @@ pub fn preview_snippet(app: AppHandle, text: String, name: Option<String>, value
 #[tauri::command]
 pub async fn copy_snippet(app: AppHandle, id: String, values: HashMap<String, String>) -> AppResult<()> {
     on_own_thread("lummo-snippet-copy", move || snippets::copy(&app, &id, &values)).await
-}
-
-/// Asks for an export (Raycast's or Lummo's) and adds its snippets; null when the user cancels.
-#[tauri::command]
-pub async fn import_snippets(app: AppHandle) -> AppResult<Option<ImportSummary>> {
-    on_own_thread("lummo-snippet-import", move || snippets::import(&app)).await
-}
-
-/// Asks where to save the snippets with these ids (all for null) and saves them; null when the user cancels.
-#[tauri::command]
-pub async fn export_snippets(app: AppHandle, ids: Option<Vec<String>>) -> AppResult<Option<Exported>> {
-    on_own_thread("lummo-snippet-export", move || snippets::export(&app, ids.as_deref())).await
 }
 
 /// Runs `work` on a thread of its own: a file dialog waits there for the

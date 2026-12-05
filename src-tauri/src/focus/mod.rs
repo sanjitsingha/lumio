@@ -196,6 +196,23 @@ pub fn open(app: &AppHandle) {
     window_manager::open_settings(app, Some("focus"));
 }
 
+pub(crate) fn play_completion_sound(app: &AppHandle) {
+    if !platform::alert::can_play() {
+        return;
+    }
+    let file = app
+        .state::<AppState>()
+        .paths
+        .cache_dir
+        .join("snippet-completion.wav");
+    let spawned = std::thread::Builder::new()
+        .name("lummo-snippet-chime".into())
+        .spawn(move || platform::alert::play(&chime::completion_wav(), &file));
+    if let Err(e) = spawned {
+        log::warn!("the Super Snippet completion sound could not be played: {e}");
+    }
+}
+
 fn change(app: &AppHandle, how: impl FnOnce(&mut FocusState, u64)) -> FocusState {
     let focus = app.state::<Focus>();
     let state = {

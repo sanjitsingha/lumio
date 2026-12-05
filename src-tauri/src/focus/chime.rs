@@ -5,6 +5,7 @@ use std::f32::consts::TAU;
 
 const RATE: u32 = 22_050;
 const SECONDS: f32 = 3.6;
+const COMPLETION_SECONDS: f32 = 1.2;
 /// When each bell is struck, and its pitch: an E major chord.
 const BELLS: [(f32, f32); 3] = [(0.0, 659.26), (0.17, 830.61), (0.34, 987.77)];
 const STRUCK_AGAIN_AFTER: f32 = 1.5;
@@ -21,9 +22,13 @@ fn bell(pitch: f32, t: f32) -> f32 {
 }
 
 fn samples() -> Vec<i16> {
+    samples_for(SECONDS, &[0.0, STRUCK_AGAIN_AFTER])
+}
+
+fn samples_for(seconds: f32, strikes: &[f32]) -> Vec<i16> {
     let rate = RATE as f32;
-    let mut mix = vec![0.0f32; (rate * SECONDS) as usize];
-    for again in [0.0, STRUCK_AGAIN_AFTER] {
+    let mut mix = vec![0.0f32; (rate * seconds) as usize];
+    for &again in strikes {
         for (at, pitch) in BELLS {
             let from = ((again + at) * rate) as usize;
             for (i, sample) in mix.iter_mut().skip(from).enumerate() {
@@ -42,9 +47,7 @@ fn samples() -> Vec<i16> {
         .collect()
 }
 
-/// A mono 16 bit WAV file.
-pub(super) fn wav() -> Vec<u8> {
-    let samples = samples();
+fn wav_file(samples: &[i16]) -> Vec<u8> {
     let bytes = (samples.len() * 2) as u32;
     let mut file = Vec::with_capacity(44 + samples.len() * 2);
     file.extend_from_slice(b"RIFF");
@@ -66,6 +69,15 @@ pub(super) fn wav() -> Vec<u8> {
     file
 }
 
+/// A mono 16 bit WAV file.
+pub(super) fn wav() -> Vec<u8> {
+    wav_file(&samples())
+}
+
+pub(super) fn completion_wav() -> Vec<u8> {
+    wav_file(&samples_for(COMPLETION_SECONDS, &[0.0]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,6 +91,18 @@ mod tests {
         assert_eq!(u32_at(40), file.len() - 44);
         assert_eq!(u32_at(24), RATE as usize);
         assert_eq!(file.len() - 44, (RATE as f32 * SECONDS) as usize * 2);
+    }
+
+    #[test]
+    fn completion_chime_is_short_and_fades_out() {
+        let file = completion_wav();
+        let samples = &file[44..];
+        let last = i16::from_le_bytes(samples[samples.len() - 2..].try_into().unwrap());
+        assert_eq!(
+            file.len() - 44,
+            (RATE as f32 * COMPLETION_SECONDS) as usize * 2
+        );
+        assert!(last.abs() < 50);
     }
 
     #[test]
