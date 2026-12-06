@@ -13,14 +13,17 @@ import {
   Clock,
   Copy,
   CopyPlus,
+  CornerDownLeft,
   Fingerprint,
   Italic,
   Link,
   Pencil,
+  ChevronRight,
   Pin,
   PinOff,
   Plus,
   Scissors,
+  Search,
   Strikethrough,
   TextCursor,
   TextCursorInput,
@@ -33,6 +36,7 @@ import { MenuButton } from "../../common/Menu";
 import { PANES, PaneIcon } from "../Sidebar";
 import { ResultIcon } from "../../spotlight/ResultIcon";
 import { PageHelp } from "../PageMenu";
+import { AppShortcuts } from "../CommandGroups";
 import { useSettings, useUpdateSettings } from "../../../hooks/useSettings";
 import { useSnippets } from "../../../hooks/useSnippets";
 import { api, errorMessage } from "../../../services/tauri";
@@ -43,10 +47,8 @@ import {
   MAX_TEXT,
   PLACEHOLDERS,
   allTags,
-  applyFormat,
   characterCount,
   draftOf,
-  firstLine,
   formOf,
   insertPlaceholder,
   isChanged,
@@ -54,11 +56,11 @@ import {
   placeholderTyped,
   problemsOf,
   searchSnippets,
-  snippetCount,
   splitAtCursor,
   startingValues,
 } from "../../../utils/snippets";
-import { caretPoint } from "../../../utils/caret";
+import { applyLink, linkAt, toggleFormat, trimSelection } from "../../../utils/richText";
+import { Formatted, RichText } from "../RichText";
 import { cx } from "../../../utils/cx";
 
 const pane = PANES.find((p) => p.id === "supersnippet");
@@ -99,7 +101,7 @@ const PLACEHOLDER_ICONS = {
 /** The Text box's formatting buttons' icons. */
 const FORMAT_ICONS = { bold: Bold, italic: Italic, underline: Underline, strikethrough: Strikethrough, link: Link };
 /** What the page was doing, kept while other pages are shown. */
-let kept = { tag: null, selectedId: null, editing: null };
+let kept = { tag: null, selectedId: null, editing: null, listing: false };
 
 /** Ctrl with a letter (and Shift when `shift`), nothing else. */
 const chord = (e, letter, shift = false) =>
@@ -134,8 +136,69 @@ function PageButton({ icon: Icon, children, onClick, tone = "label", busy = fals
   );
 }
 
+/** Asks before a snippet is deleted, in a popup over the page; Esc or a click outside keeps it. */
+function ConfirmDelete({ name, onCancel, onDelete }) {
+  const cancel = useRef(null);
+  useEffect(() => cancel.current?.focus(), []);
+  return createPortal(
+    <div
+      onMouseDown={(e) => e.target === e.currentTarget && onCancel()}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          onCancel();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-6"
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={`Delete ${name}`}
+        className="w-[340px] rounded-[10px] border-[0.5px] border-separator-strong bg-raised p-5 shadow-panel"
+      >
+        <h2 className="text-[14px] font-semibold text-label">Delete “{name}”?</h2>
+        <p className="mt-1.5 text-[12.5px] leading-[18px] text-secondary">The snippet and its keyword are removed. This cannot be undone.</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            ref={cancel}
+            type="button"
+            onClick={onCancel}
+            className="h-[28px] rounded-[6px] bg-fill-strong px-3.5 text-[12.5px] text-label hover:bg-white/[0.16]"
+          >
+            Cancel
+          </button>
+          <button type="button" onClick={onDelete} className="h-[28px] rounded-[6px] bg-danger px-3.5 text-[12.5px] font-medium text-white hover:brightness-110">
+            Delete
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** One of a snippet's commands, as a small icon at the right of its row. */
+function RowAction({ icon: Icon, label, keys, danger = false, onClick }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={keys ? `${label} (${keys})` : label}
+      onClick={onClick}
+      className={cx(
+        "flex h-[26px] w-[26px] items-center justify-center rounded-[5px] hover:bg-fill-strong",
+        danger ? "text-secondary hover:text-danger" : "text-secondary hover:text-label",
+      )}
+    >
+      <Icon size={14} aria-hidden />
+    </button>
+  );
+}
+
 function Keyword({ keyword }) {
-  return <span className="shrink-0 rounded-[4px] bg-fill-strong px-1.5 py-px font-mono text-[11px] text-label">{keyword}</span>;
+  return <span className="min-w-0 truncate font-mono text-[12px] text-label">{keyword}</span>;
 }
 
 /** Where `{cursor}` leaves the caret. */
@@ -153,54 +216,18 @@ function PreviewBox({ preview }) {
     const [before, after] = splitAtCursor(rendered.text, rendered.cursorFromEnd);
     body = (
       <>
-        {before}
+        <Formatted text={before} />
         {rendered.cursorFromEnd != null && <Caret />}
-        {after}
+        <Formatted text={after} />
       </>
     );
   }
   return (
     <div
       aria-label="Preview"
-      className="selectable max-h-[220px] min-h-[36px] overflow-y-auto rounded-[5px] border-[0.5px] border-separator bg-bg px-3 py-2 text-[13px] leading-[19px] break-words whitespace-pre-wrap text-label"
+      className="lm-rich-text selectable max-h-[220px] min-h-[36px] overflow-y-auto rounded-[5px] border-[0.5px] border-separator bg-bg px-3 py-2 text-[13px] leading-[19px] break-words whitespace-pre-wrap text-label"
     >
       {body}
-    </div>
-  );
-}
-
-/** The values a snippet asks for: a box each, or a dropdown for one with choices. */
-function ArgumentFields({ fields, values, onChange, onEnter }) {
-  return (
-    <div className="mt-2.5 grid grid-cols-3 gap-2.5">
-      {fields.map((field) => (
-        <label key={field.key} className="min-w-0">
-          <span className="mb-1 block truncate text-[11.5px] text-secondary">{field.label}</span>
-          {field.options.length > 0 ? (
-            <Select
-              label={field.label}
-              value={values[field.key]}
-              options={field.options.map((o) => ({ value: o, label: o }))}
-              onChange={(v) => onChange(field.key, v)}
-              buttonClassName="h-[28px] w-full justify-between rounded-[5px] bg-surface px-2.5 shadow-control dark:bg-raised"
-            />
-          ) : (
-            <input
-              value={values[field.key] ?? ""}
-              onChange={(e) => onChange(field.key, e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-                  e.preventDefault();
-                  onEnter();
-                }
-              }}
-              spellCheck={false}
-              autoComplete="off"
-              className={cx(VALUE_INPUT, "h-[28px] text-[12.5px]")}
-            />
-          )}
-        </label>
-      ))}
     </div>
   );
 }
@@ -209,15 +236,13 @@ function ArgumentFields({ fields, values, onChange, onEnter }) {
  * The snippets, searched and filtered by tag. The one selected shows what it
  * puts in, asks for its values, and has its commands; Enter copies it.
  */
-function Library({ snippets, onNew, onEdit }) {
-  const settings = useSettings();
-  const updateSettings = useUpdateSettings();
-  const [applications, setApplications] = useState(null);
+function Library({ snippets, onNew, onEdit, listing, onListing }) {
   const [tag, setTag] = useState(kept.tag);
+  const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(kept.selectedId);
   const [deleting, setDeleting] = useState(null);
   // values typed for each snippet's arguments, by snippet
-  const [typed, setTyped] = useState({});
+  const [typed] = useState({});
   const [preview, setPreview] = useState(null);
   const page = useRef(null);
   const rows = useRef(new Map());
@@ -226,7 +251,7 @@ function Library({ snippets, onNew, onEdit }) {
   const tags = useMemo(() => allTags(snippets), [snippets]);
   // a tag no snippet has any more filters nothing
   const activeTag = tag && tags.some((t) => t.toLowerCase() === tag.toLowerCase()) ? tag : null;
-  const results = useMemo(() => searchSnippets(snippets, "", activeTag), [snippets, activeTag]);
+  const results = useMemo(() => searchSnippets(snippets, query, activeTag), [snippets, query, activeTag]);
   const selected = results.find((s) => s.id === selectedId) ?? results[0] ?? null;
   const typedHere = selected ? typed[selected.id] : undefined;
 
@@ -262,21 +287,6 @@ function Library({ snippets, onNew, onEdit }) {
   const shown = preview && preview.id === selected?.id ? preview.result : null;
   const fields = shown?.rendered?.fields ?? [];
   const values = startingValues(fields, typedHere);
-  const disabledApplications = settings?.superSnippet?.disabledApplications ?? [];
-  const applicationsById = useMemo(() => new Map((applications ?? []).map((app) => [app.id, app])), [applications]);
-  const availableApplications = (applications ?? []).filter((app) => !disabledApplications.includes(app.id));
-
-  useEffect(() => {
-    let live = true;
-    api
-      .getInstalledApplications()
-      .then((found) => live && setApplications(found))
-      .catch((e) => live && toast.error(errorMessage(e)));
-    return () => {
-      live = false;
-    };
-  }, []);
-
   const select = (id, scroll = false) => {
     scrollToSelected.current = scroll;
     setSelectedId(id);
@@ -325,23 +335,79 @@ function Library({ snippets, onNew, onEdit }) {
   return (
     // a click on the list leaves the keyboard here
     <div ref={page} tabIndex={-1} onKeyDown={onKeyDown} className="outline-none">
-      {tags.length > 0 && (
-        <div className="mb-4 flex justify-end">
-          <Select
-            label="Tag"
-            value={activeTag ?? ""}
-            options={[{ value: "", label: "All Tags" }, ...tags.map((t) => ({ value: t, label: t }))]}
-            onChange={(v) => {
-              setTag(v || null);
-              select(null);
-            }}
-            buttonClassName={SELECT}
-          />
+      {listing && (
+        <div className="mb-4 flex items-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => onListing(false)}
+            aria-label="Back to Super Snippet"
+            title="Back"
+            className="flex h-[28px] w-[28px] items-center justify-center rounded-[6px] text-secondary hover:bg-fill-strong hover:text-label"
+          >
+            <ArrowLeft size={16} aria-hidden />
+          </button>
+          <h2 className="text-[15px] font-semibold text-label">All Snippets</h2>
+          {/* the same box as the editor's fields */}
+          <div className="ml-20 flex min-w-0 flex-1 items-center gap-1.5 rounded-[5px] border border-separator-strong bg-surface px-2.5 py-[5px] text-secondary dark:bg-raised">
+            <Search size={13} aria-hidden className="shrink-0" />
+            <input
+              aria-label="Search snippets"
+              placeholder="Search snippets"
+              value={query}
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(e) => {
+                setQuery(e.target.value);
+                select(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && query) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setQuery("");
+                }
+              }}
+              className="min-w-0 flex-1 bg-transparent text-[13px] text-label outline-none placeholder:text-tertiary"
+            />
+            {query && (
+              <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="shrink-0 hover:text-label">
+                <X size={13} />
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-1">
+            {tags.length > 0 && (
+              <Select
+                label="Tag"
+                value={activeTag ?? ""}
+                options={[{ value: "", label: "All Tags" }, ...tags.map((t) => ({ value: t, label: t }))]}
+                onChange={(v) => {
+                  setTag(v || null);
+                  select(null);
+                }}
+                buttonClassName={SELECT}
+              />
+            )}
+          </div>
         </div>
       )}
+      {deleting && (
+        <ConfirmDelete
+          name={snippets.find((x) => x.id === deleting)?.name ?? ""}
+          onCancel={() => setDeleting(null)}
+          onDelete={() => {
+            const snippet = snippets.find((x) => x.id === deleting);
+            if (snippet) remove(snippet);
+            else setDeleting(null);
+          }}
+        />
+      )}
+      {listing && snippets.length === 0 && (
+        <p className="px-1 py-10 text-center text-[12.5px] text-secondary">No snippets yet. Create one from Super Snippet's Actions.</p>
+      )}
 
-      {snippets.length > 0 && (results.length === 0 ? (
-        <p className="px-1 py-6 text-center text-[12.5px] text-secondary">No snippets have this tag.</p>
+      {listing && snippets.length > 0 && (results.length === 0 ? (
+        <p className="px-1 py-6 text-center text-[12.5px] text-secondary">{query ? "No snippets match your search." : "No snippets have this tag."}</p>
       ) : (
         <div role="listbox" aria-label="Snippets" className="overflow-hidden rounded-[6px] bg-surface [&>*+*]:border-t-[0.5px] [&>*+*]:border-separator">
           {results.map((s) => {
@@ -352,125 +418,46 @@ function Library({ snippets, onNew, onEdit }) {
                 ref={(el) => (el ? rows.current.set(s.id, el) : rows.current.delete(s.id))}
                 role="option"
                 aria-selected={isSelected}
-                className={cx(isSelected && "bg-fill")}
               >
-                <div onClick={() => select(s.id)} onDoubleClick={() => onEdit(s)} className={cx("px-3.5 py-2.5", !isSelected && "hover:bg-fill")}>
-                  <div className="flex items-center gap-2">
-                    <span className="min-w-0 truncate text-[13px] text-label">{s.name}</span>
-                    {s.keyword && <Keyword keyword={s.keyword} />}
-                    {s.pinned && <Pin size={12} aria-label="Pinned" className="shrink-0 text-secondary" />}
-                    {s.tags.length > 0 && (
-                      <span className="ml-auto max-w-[45%] shrink-0 truncate pl-3 text-[11px] text-tertiary">{s.tags.map((t) => `#${t}`).join(" ")}</span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 truncate text-[11.5px] text-secondary">{firstLine(s.text) || " "}</div>
-                </div>
-                {isSelected && (
-                  <div className="px-3.5 pb-3">
-                    <PreviewBox preview={shown} />
-                    {fields.length > 0 && (
-                      <ArgumentFields
-                        fields={fields}
-                        values={values}
-                        onChange={(key, value) => setTyped((t) => ({ ...t, [s.id]: { ...values, [key]: value } }))}
-                        onEnter={() => copy(s)}
-                      />
-                    )}
-                    {deleting === s.id ? (
-                      <div className="mt-2.5 flex items-center gap-1">
-                        <span className="mr-auto min-w-0 truncate text-[12px] text-label">Delete “{s.name}”?</span>
-                        <Button onClick={() => setDeleting(null)}>Cancel</Button>
-                        <Button variant="destructive" icon={Trash2} onClick={() => remove(s)}>
-                          Delete
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="mt-2.5 flex items-center gap-1">
-                        <span className="mr-auto">
-                          <Button variant="destructive" icon={Trash2} onClick={() => setDeleting(s.id)}>
-                            Delete
-                          </Button>
+                <div onClick={() => select(s.id)} onDoubleClick={() => onEdit(s)} className="group flex items-center gap-3 px-3.5 py-2.5 hover:bg-fill">
+                  <div className="min-w-0 flex-1">
+                    {/* the name on the left, the keyword in the middle, pin and tags on the right */}
+                    <div className="grid grid-cols-[minmax(0,1fr)_190px_minmax(0,1fr)] items-center gap-3">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <PaneIcon icon={pane.icon} size={20} />
+                        <span className="min-w-0 truncate text-[13px] text-label">{s.name}</span>
+                      </span>
+                      {s.keyword ? (
+                        // the middle column, the same in every row: each "Keyword:" starts in line
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="shrink-0 text-[11.5px] text-secondary">Keyword:</span>
+                          <Keyword keyword={s.keyword} />
                         </span>
-                        <Button icon={CopyPlus} onClick={() => duplicate(s)} title="Ctrl+D">
-                          Duplicate
-                        </Button>
-                        <Button icon={s.pinned ? PinOff : Pin} onClick={() => pin(s)} title="Ctrl+Shift+P">
-                          {s.pinned ? "Unpin" : "Pin"}
-                        </Button>
-                        <Button icon={Pencil} onClick={() => onEdit(s)} title="Ctrl+E">
-                          Edit
-                        </Button>
-                        <Button variant="primary" icon={Copy} onClick={() => copy(s)} title="Enter">
-                          Copy
-                        </Button>
-                      </div>
-                    )}
+                      ) : (
+                        <span />
+                      )}
+                      <span className="min-w-0 truncate text-right text-[11px] text-tertiary">{s.tags.map((t) => `#${t}`).join(" ")}</span>
+                    </div>
                   </div>
-                )}
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      className="flex shrink-0 items-center gap-0.5"
+                    >
+                      <RowAction icon={Copy} label="Copy" keys="Enter" onClick={() => copy(s)} />
+                      <RowAction icon={Pencil} label="Edit" keys="Ctrl+E" onClick={() => onEdit(s)} />
+                      <RowAction icon={s.pinned ? PinOff : Pin} label={s.pinned ? "Unpin" : "Pin"} keys="Ctrl+Shift+P" onClick={() => pin(s)} />
+                      <RowAction icon={CopyPlus} label="Duplicate" keys="Ctrl+D" onClick={() => duplicate(s)} />
+                      <RowAction icon={Trash2} label="Delete" danger onClick={() => setDeleting(s.id)} />
+                    </div>
+                </div>
               </div>
             );
           })}
         </div>
       ))}
-      {snippets.length > 0 && <p className="mt-2 px-1 text-[11.5px] text-tertiary">{snippetCount(snippets.length)}</p>}
-      <Group title="Super Snippet">
-        <ToggleRow
-          label="Enable Super Snippet"
-          checked={settings?.superSnippet?.enabled ?? true}
-          onChange={(enabled) => updateSettings({ superSnippet: { enabled } })}
-        />
-        <ToggleRow
-          label="Completion Sound"
-          description="Play a chime after a snippet is copied or its keyword is replaced."
-          checked={settings?.superSnippet?.completionSound ?? true}
-          onChange={(completionSound) => updateSettings({ superSnippet: { completionSound } })}
-        />
-        <Row label="Disabled Applications">
-          {availableApplications.length > 0 ? (
-            <MenuButton
-              label="Add application"
-              menuLabel="Installed applications"
-              align="end"
-              entries={availableApplications.map((app) => ({
-                label: app.name,
-                icon: appIcon(app),
-                onSelect: () => updateSettings({ superSnippet: { disabledApplications: [...disabledApplications, app.id] } }),
-              }))}
-              className="inline-flex h-[28px] items-center gap-1.5 rounded-[7px] bg-fill-strong px-2.5 text-[12.5px] text-label hover:bg-fill"
-            >
-              <Plus size={13} aria-hidden />
-              Add
-            </MenuButton>
-          ) : (
-            <Button icon={Plus} disabled>
-              Add
-            </Button>
-          )}
-        </Row>
-        {disabledApplications.map((id) => {
-          const app = applicationsById.get(id);
-          const name = app?.name ?? id;
-          return (
-            <div key={id} className="flex items-center gap-2 px-3.5 py-2">
-              {app && <ResultIcon icon={app.icon} size={APP_ICON} />}
-              <span className="mr-auto min-w-0 truncate text-[12px] text-label">{name}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${name} from disabled applications`}
-                title={`Remove ${name}`}
-                onClick={() =>
-                  updateSettings({
-                    superSnippet: { disabledApplications: disabledApplications.filter((disabledId) => disabledId !== id) },
-                  })
-                }
-                className="shrink-0 rounded-[5px] p-1 text-secondary hover:bg-fill-strong hover:text-label"
-              >
-                <X size={14} aria-hidden />
-              </button>
-            </div>
-          );
-        })}
-      </Group>
+      {!listing && <Settings />}
+      {!listing && (
       <Group title="Actions">
         <button
           type="button"
@@ -481,8 +468,109 @@ function Library({ snippets, onNew, onEdit }) {
           <span className="mr-auto min-w-0 truncate text-[13px] text-label">Create Snippet</span>
           <span className="shrink-0 text-[12px] text-secondary">Ctrl+N</span>
         </button>
+        <button
+          type="button"
+          onClick={() => onListing(true)}
+          className="flex min-h-[44px] w-full items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-fill"
+        >
+          <PaneIcon icon={pane.icon} size={20} />
+          <span className="mr-auto min-w-0 truncate text-[13px] text-label">All Snippets</span>
+          <ChevronRight size={15} className="shrink-0 text-tertiary" aria-hidden />
+        </button>
       </Group>
+      )}
+      {!listing && (
+        <AppShortcuts
+          commands={[
+            { id: "lummo:supersnippet", title: "Open Super Snippet" },
+            { id: "lummo:supersnippet/new", title: "Create Snippet" },
+            { id: "lummo:supersnippet/all", title: "All Snippets" },
+          ]}
+        />
+      )}
     </div>
+  );
+}
+
+/** Super Snippet's switches and the apps it stays out of. */
+function Settings() {
+  const settings = useSettings();
+  const updateSettings = useUpdateSettings();
+  const [applications, setApplications] = useState(null);
+  const disabledApplications = settings?.superSnippet?.disabledApplications ?? [];
+  const applicationsById = useMemo(() => new Map((applications ?? []).map((app) => [app.id, app])), [applications]);
+  const availableApplications = (applications ?? []).filter((app) => !disabledApplications.includes(app.id));
+
+  useEffect(() => {
+    let live = true;
+    api
+      .getInstalledApplications()
+      .then((found) => live && setApplications(found))
+      .catch((e) => live && toast.error(errorMessage(e)));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  return (
+    <Group title="Super Snippet">
+      <ToggleRow
+        label="Enable Super Snippet"
+        checked={settings?.superSnippet?.enabled ?? true}
+        onChange={(enabled) => updateSettings({ superSnippet: { enabled } })}
+      />
+      <ToggleRow
+        label="Completion Sound"
+        description="Play a chime after a snippet is copied or its keyword is replaced."
+        checked={settings?.superSnippet?.completionSound ?? true}
+        onChange={(completionSound) => updateSettings({ superSnippet: { completionSound } })}
+      />
+      <Row label="Disabled Applications">
+        {availableApplications.length > 0 ? (
+          <MenuButton
+            label="Add application"
+            menuLabel="Installed applications"
+            align="end"
+            entries={availableApplications.map((app) => ({
+              label: app.name,
+              icon: appIcon(app),
+              onSelect: () => updateSettings({ superSnippet: { disabledApplications: [...disabledApplications, app.id] } }),
+            }))}
+            className="inline-flex h-[28px] items-center gap-1.5 rounded-[7px] bg-fill-strong px-2.5 text-[12.5px] text-label hover:bg-fill"
+          >
+            <Plus size={13} aria-hidden />
+            Add
+          </MenuButton>
+        ) : (
+          <Button icon={Plus} disabled>
+            Add
+          </Button>
+        )}
+      </Row>
+      {disabledApplications.map((id) => {
+        const app = applicationsById.get(id);
+        const name = app?.name ?? id;
+        return (
+          <div key={id} className="flex items-center gap-2 px-3.5 py-2">
+            {app && <ResultIcon icon={app.icon} size={APP_ICON} />}
+            <span className="mr-auto min-w-0 truncate text-[12px] text-label">{name}</span>
+            <button
+              type="button"
+              aria-label={`Remove ${name} from disabled applications`}
+              title={`Remove ${name}`}
+              onClick={() =>
+                updateSettings({
+                  superSnippet: { disabledApplications: disabledApplications.filter((disabledId) => disabledId !== id) },
+                })
+              }
+              className="shrink-0 rounded-[5px] p-1 text-secondary hover:bg-fill-strong hover:text-label"
+            >
+              <X size={14} aria-hidden />
+            </button>
+          </div>
+        );
+      })}
+    </Group>
   );
 }
 
@@ -556,6 +644,79 @@ function PlaceholderSuggestions({ id, at, suggestions, active, onHover, onChoose
   );
 }
 
+/** The space between the selected words and the link box, and kept from the window's edges. */
+const LINK_GAP = 6;
+const LINK_WIDTH = 300;
+
+/**
+ * The address of a link, asked for just below the selected words: Enter
+ * makes them a link, Esc leaves them as they were. A link already there can
+ * be changed or taken away.
+ */
+function LinkPrompt({ at, href, onApply, onRemove, onClose }) {
+  const [typed, setTyped] = useState(href);
+  const box = useRef(null);
+  const input = useRef(null);
+  useEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+  useEffect(() => {
+    const onPress = (e) => !box.current?.contains(e.target) && onClose();
+    document.addEventListener("pointerdown", onPress);
+    return () => document.removeEventListener("pointerdown", onPress);
+  }, [onClose]);
+  const left = Math.max(8, Math.min(at.left, window.innerWidth - LINK_WIDTH - 8));
+  const below = at.bottom + LINK_GAP + 40 < window.innerHeight;
+  return createPortal(
+    <div
+      ref={box}
+      role="dialog"
+      aria-label="Link"
+      style={{ left, width: LINK_WIDTH, ...(below ? { top: at.bottom + LINK_GAP } : { bottom: window.innerHeight - at.top + LINK_GAP }) }}
+      className="fixed z-50 flex items-center gap-1.5 rounded-[8px] border-[0.5px] border-separator-strong bg-raised p-1.5 shadow-panel"
+    >
+      <Link size={13} aria-hidden className="ml-1 shrink-0 text-secondary" />
+      <input
+        ref={input}
+        aria-label="Link address"
+        placeholder="Paste or type a link"
+        value={typed}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(e) => setTyped(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.stopPropagation();
+            onApply(typed);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          }
+        }}
+        className="h-[26px] min-w-0 flex-1 bg-transparent text-[12.5px] text-label outline-none placeholder:text-tertiary"
+      />
+      {onRemove && (
+        <button type="button" onClick={onRemove} className="h-[26px] shrink-0 rounded-[5px] px-2 text-[12px] text-danger hover:bg-fill-strong">
+          Remove
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label={href ? "Update link" : "Add link"}
+        title="Enter"
+        onClick={() => onApply(typed)}
+        className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[5px] text-secondary hover:text-label"
+      >
+        <CornerDownLeft size={15} aria-hidden />
+      </button>
+    </div>,
+    document.body,
+  );
+}
+
 /** Writing a snippet: a new one (`original` none) or a change to one. */
 function Editor({ editing, onChange, onDone }) {
   const { original, form } = editing;
@@ -613,18 +774,36 @@ function Editor({ editing, onChange, onDone }) {
   };
   const leave = () => (isChanged(form, original) ? setLeaving(true) : onDone(null));
 
-  // the Text box changed by `change` (from its text and selection), with the selection it gives
-  const edit = (change) => {
-    const area = fieldRefs.text.current;
-    const { text, selection } = change(form.text, area.selectionStart, area.selectionEnd);
+  // the Text box given `text`, with `selection` (Markdown offsets) selected in it
+  const replace = ({ text, selection }) => {
+    fieldRefs.text.current.setValue(text, selection);
+    setCaret(selection[1]);
     set("text", text);
-    requestAnimationFrame(() => {
-      area.focus();
-      area.setSelectionRange(...selection);
-    });
   };
+  // the Text box changed by `change` (from its text and selection)
+  const edit = (change) => replace(change(form.text, ...fieldRefs.text.current.selection()));
   const insert = (placeholder) => edit((text, start, end) => insertPlaceholder(text, start, end, placeholder));
-  const format = (f) => edit((text, start, end) => applyFormat(text, start, end, f));
+
+  // a link is made of selected words: its address is asked for beside them
+  const [hasSelection, setHasSelection] = useState(false);
+  // the formatting of the words at the caret, which its buttons show
+  const [activeFormats, setActiveFormats] = useState(() => new Set());
+  const [linking, setLinking] = useState(null);
+  const openLink = () => {
+    const box = fieldRefs.text.current;
+    const [start, end] = trimSelection(form.text, ...box.selection());
+    const href = linkAt(form.text, start, end);
+    if (start === end && !href) return;
+    setSuggest(null);
+    setLinking({ start, end, href, rect: box.selectionRect() });
+  };
+  // the formatting of the selected words, or of the word at the caret, on or off
+  const format = (f) => {
+    if (f.id === "link") return openLink();
+    const [start, end] = fieldRefs.text.current.selection();
+    const changed = toggleFormat(form.text, ...trimSelection(form.text, start, end), f.id);
+    if (changed) replace(changed);
+  };
 
   // the placeholders offered once a "{" is typed: where it is and where it is drawn
   const [suggest, setSuggest] = useState(null);
@@ -652,19 +831,14 @@ function Editor({ editing, onChange, onDone }) {
     };
   }, [suggest]);
 
-  const onTextChange = (e) => {
-    const area = e.target;
-    const at = area.selectionStart;
+  const onTextChange = (text, { caret: at, charRect }) => {
     // a "{" just typed opens the list at it
-    if (area.value.length === form.text.length + 1 && area.value[at - 1] === "{" && area.selectionEnd === at) {
-      const point = caretPoint(area, at - 1);
-      const box = area.getBoundingClientRect();
-      const top = box.top + point.top;
-      setSuggest({ start: at - 1, at: { x: box.left + point.left, top, bottom: top + point.height } });
+    if (text.length === form.text.length + 1 && text[at - 1] === "{" && charRect) {
+      setSuggest({ start: at - 1, at: { x: charRect.left, top: charRect.top, bottom: charRect.bottom } });
     }
     setActive(0);
     setCaret(at);
-    set("text", area.value);
+    set("text", text);
   };
   // the "{" and what was typed after it become the placeholder
   const choose = (placeholder) => {
@@ -769,7 +943,8 @@ function Editor({ editing, onChange, onDone }) {
         </label>
         {/* every keyword starts with the "/" before the box; a click on it goes to the box */}
         <div onClick={() => fieldRefs.keyword.current?.focus()} className={cx(INPUT, "flex cursor-text items-center")}>
-          <span aria-hidden className="shrink-0 text-secondary">
+          {/* a little space after it, so the keyword does not run into it */}
+          <span aria-hidden className="mr-1.5 shrink-0 text-secondary">
             {KEYWORD_PREFIX}
           </span>
           <input
@@ -791,7 +966,7 @@ function Editor({ editing, onChange, onDone }) {
 
       <div className="mb-4">
         <div className="mb-1.5 flex items-center gap-2">
-          <label htmlFor={ids.text} className="text-[12px] text-secondary">
+          <label id={`${ids.text}-label`} onClick={() => fieldRefs.text.current?.focus()} className="text-[12px] text-secondary">
             Text
           </label>
           <span className={cx("ml-auto text-[11px] tabular-nums", count > MAX_TEXT ? "text-danger" : "text-tertiary")}>
@@ -799,35 +974,50 @@ function Editor({ editing, onChange, onDone }) {
           </span>
         </div>
         <div className="overflow-hidden rounded-[5px] border border-separator-strong bg-surface dark:bg-raised">
-          <textarea
+          <RichText
             id={ids.text}
             ref={fieldRefs.text}
             value={form.text}
             onChange={onTextChange}
             onKeyDown={onTextKeyDown}
-            onSelect={(e) => setCaret(e.target.selectionStart)}
-            onBlur={() => setSuggest(null)}
+            onCaret={(start, end, formats) => {
+              setCaret(end);
+              setHasSelection(start !== end);
+              setActiveFormats(formats);
+            }}
+            onBlur={() => {
+              setSuggest(null);
+              setHasSelection(false);
+              setActiveFormats(new Set());
+            }}
+            aria-labelledby={`${ids.text}-label`}
             aria-autocomplete="list"
             aria-expanded={suggesting}
             aria-controls={suggesting ? `${ids.text}-placeholders` : undefined}
             aria-activedescendant={suggesting ? `${ids.text}-placeholders-${chosen}` : undefined}
-            rows={9}
-            spellCheck={false}
-            className="block min-h-[150px] w-full resize-y bg-transparent px-2.5 py-[5px] text-[13px] leading-[19px] text-label outline-none placeholder:text-tertiary"
+            className="lm-rich-text block h-[190px] min-h-[150px] w-full cursor-text resize-y overflow-y-auto bg-transparent px-2.5 py-[5px] text-[13px] leading-[19px] break-words whitespace-pre-wrap text-label outline-none"
           />
           <div role="toolbar" aria-label="Formatting" aria-controls={ids.text} className="flex items-center gap-0.5 border-t border-separator px-1 py-1">
             {FORMATS.map((f) => {
               const Icon = FORMAT_ICONS[f.id];
+              const on = activeFormats.has(f.id);
+              // a link needs words to be made of, unless the caret is in one
+              const off = f.id === "link" && !hasSelection && !on;
               return (
                 <button
                   key={f.id}
                   type="button"
                   aria-label={f.label}
-                  title={`${f.label} (${f.keys})`}
+                  aria-pressed={on}
+                  title={off ? "Select words to make them a link" : `${f.label} (${f.keys})`}
+                  disabled={off}
                   // the Text box keeps its selection
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => format(f)}
-                  className="flex h-[24px] w-[24px] items-center justify-center rounded-[4px] text-secondary hover:bg-fill-strong hover:text-label"
+                  className={cx(
+                    "flex h-[24px] w-[24px] items-center justify-center rounded-[4px] disabled:opacity-35",
+                    on ? "bg-accent/20 text-accent" : "text-secondary enabled:hover:bg-fill-strong enabled:hover:text-label",
+                  )}
                 >
                   <Icon size={14} aria-hidden />
                 </button>
@@ -861,6 +1051,30 @@ function Editor({ editing, onChange, onDone }) {
             active={chosen}
             onHover={setActive}
             onChoose={choose}
+          />
+        )}
+        {linking && (
+          <LinkPrompt
+            at={linking.rect}
+            href={linking.href ?? ""}
+            onApply={(typed) => {
+              setLinking(null);
+              const changed = applyLink(form.text, linking.start, linking.end, typed);
+              if (changed) replace(changed);
+              else fieldRefs.text.current?.focus();
+            }}
+            onRemove={
+              linking.href
+                ? () => {
+                    setLinking(null);
+                    replace(applyLink(form.text, linking.start, linking.end, ""));
+                  }
+                : null
+            }
+            onClose={() => {
+              setLinking(null);
+              fieldRefs.text.current?.focus();
+            }}
           />
         )}
         <Problems warnings={warnings("text")} />
@@ -916,19 +1130,37 @@ function Help() {
 }
 
 /** Super Snippet: text kept to be put in quickly, filled in with dates, the clipboard and values asked for. */
-export default function SuperSnippetPane() {
+export default function SuperSnippetPane({ openAt = null }) {
   const snippets = useSnippets();
   const [editing, setEditingNow] = useState(kept.editing);
+  const [listing, setListingNow] = useState(kept.listing);
+  const setListing = (next) => {
+    kept = { ...kept, listing: next };
+    setListingNow(next);
+  };
 
   const setEditing = (next) => {
     kept = { ...kept, editing: next };
     setEditingNow(next);
   };
   const startNew = () => setEditing({ original: null, form: formOf(null) });
+  // a page asked for by a hotkey or an alias: Create Snippet or All Snippets
+  useEffect(() => {
+    if (openAt?.view === "new") startNew();
+    else if (openAt?.view === "all") {
+      setEditing(null);
+      setListing(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new request
+  }, [openAt?.at]);
   const edit = (snippet) => setEditing({ original: snippet, form: formOf(snippet) });
   // back to the list, with a snippet just saved shown and selected
   const done = (saved) => {
-    if (saved) kept = { ...kept, tag: null, selectedId: saved.id };
+    // a snippet just saved is shown, selected, in the list
+    if (saved) {
+      kept = { ...kept, tag: null, selectedId: saved.id };
+      setListing(true);
+    }
     setEditing(null);
   };
 
@@ -938,10 +1170,8 @@ export default function SuperSnippetPane() {
         <Editor editing={editing} onChange={setEditing} onDone={done} />
       ) : (
         <>
-          <Header />
-          {snippets && (
-            <Library snippets={snippets} onNew={startNew} onEdit={edit} />
-          )}
+          {!listing && <Header />}
+          {snippets && <Library snippets={snippets} onNew={startNew} onEdit={edit} listing={listing} onListing={setListing} />}
         </>
       )}
       <PageHelp label="Super Snippet Help">

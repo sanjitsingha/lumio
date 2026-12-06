@@ -8,10 +8,17 @@ const api = vi.hoisted(() => ({
   checkSnippet: vi.fn(),
   previewSnippet: vi.fn(),
   getInstalledApplications: vi.fn(),
+  // the page's Shortcuts section
+  getPlatformInfo: vi.fn(() => Promise.resolve({ os: "linux" })),
+  getShortcutStatus: vi.fn(() => Promise.resolve({ available: true })),
+  getCommands: vi.fn(() => Promise.resolve([])),
+  endShortcutRecording: vi.fn(() => Promise.resolve({ available: true })),
 }));
 vi.mock("../src/services/tauri", () => ({ api, errorMessage: String }));
 vi.mock("../src/hooks/useSnippets", () => ({ useSnippets: () => [] }));
 vi.mock("../src/hooks/useSettings", () => ({ useSettings: () => ({ superSnippet: {} }), useUpdateSettings: () => vi.fn() }));
+
+const { selectionOffsets, serialize } = await import("../src/utils/richText");
 
 // the page keeps what it was doing between visits, so each test loads it anew
 const loadPane = async () => {
@@ -23,7 +30,10 @@ let host;
 let root;
 
 const button = (name) => [...host.querySelectorAll("button")].find((b) => b.textContent.trim() === name);
-const textBox = () => host.querySelector("textarea");
+const textBox = () => host.querySelector('[role="textbox"]');
+/** The Markdown the Text box holds. */
+const value = () => serialize(textBox()).text;
+const selection = () => selectionOffsets(textBox());
 const list = () => document.querySelector('[role="listbox"][aria-label="Placeholders"]');
 const options = () => [...(list()?.querySelectorAll('[role="option"]') ?? [])].map((o) => o.textContent);
 const chosen = () => list().querySelector('[aria-selected="true"]').textContent;
@@ -31,15 +41,42 @@ const frame = () => act(() => new Promise((done) => requestAnimationFrame(done))
 
 /** Types `text` at the end of the Text box, a character at a time, as the keyboard does. */
 async function type(text) {
-  const area = textBox();
-  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
   for (const ch of text) {
     await act(async () => {
-      setValue.call(area, area.value + ch);
-      area.setSelectionRange(area.value.length, area.value.length);
-      area.dispatchEvent(new Event("input", { bubbles: true }));
+      const box = textBox();
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      let node = null;
+      while (walker.nextNode()) node = walker.currentNode;
+      if (!node) {
+        node = document.createTextNode("");
+        box.insertBefore(node, box.querySelector("br[data-tail]"));
+      }
+      node.data += ch;
+      const range = document.createRange();
+      range.setStart(node, node.data.length);
+      document.getSelection().removeAllRanges();
+      document.getSelection().addRange(range);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
     });
   }
+}
+/** Selects the Markdown from `start` to `end` of the shown words `words`. */
+function selectWords(words) {
+  const box = textBox();
+  const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const at = walker.currentNode.data.indexOf(words);
+    if (at >= 0) {
+      const range = document.createRange();
+      range.setStart(walker.currentNode, at);
+      range.setEnd(walker.currentNode, at + words.length);
+      document.getSelection().removeAllRanges();
+      document.getSelection().addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
+      return;
+    }
+  }
+  throw new Error(`no ${words}`);
 }
 const press = (key) => act(async () => textBox().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
 
@@ -77,18 +114,18 @@ describe("the Text box's placeholders after a {", () => {
     expect(chosen()).toContain("Date and Time");
 
     await press("Enter");
-    expect(textBox().value).toBe("Hi {datetime}");
+    expect(value()).toBe("Hi {datetime}");
     expect(list()).toBeNull();
     await frame();
-    expect(textBox().selectionStart).toBe("Hi {datetime}".length);
+    expect(selection()[0]).toBe("Hi {datetime}".length);
   });
 
   it("put an argument in with its name ready to be typed over", async () => {
     await type("{arg");
     await press("Tab");
-    expect(textBox().value).toBe('{argument name="name"}');
+    expect(value()).toBe('{argument name="name"}');
     await frame();
-    expect([textBox().selectionStart, textBox().selectionEnd]).toEqual([16, 20]);
+    expect(selection()).toEqual([16, 20]);
   });
 
   it("go away with Esc, which does not leave the page, and once the word is closed", async () => {
@@ -112,7 +149,60 @@ describe("the Text box's placeholders after a {", () => {
 
     await type("{cl");
     await act(async () => list().querySelector('[role="option"]').click());
-    expect(textBox().value).toBe("{{clipboard}");
+    expect(value()).toBe("{{clipboard}");
+  });
+});
+
+describe("the Text box's formatting", () => {
+  const formatButton = (name) => host.querySelector(`[role="toolbar"] button[aria-label="${name}"]`);
+
+  it("shows bold as bold, and keeps its Markdown", async () => {
+    await type("Hi there");
+    selectWords("there");
+    await act(async () => formatButton("Bold").click());
+    expect(textBox().querySelector("strong").textContent).toBe("there");
+    expect(textBox().textContent).toBe("Hi there");
+    expect(value()).toBe("Hi **there**");
+    // its button shows that the words are bold
+    selectWords("there");
+    await act(async () => {});
+    expect(formatButton("Bold").getAttribute("aria-pressed")).toBe("true");
+    expect(formatButton("Italic").getAttribute("aria-pressed")).toBe("false");
+    // again: back to plain
+    await act(async () => formatButton("Bold").click());
+    expect(value()).toBe("Hi there");
+    expect(textBox().querySelector("strong")).toBeNull();
+  });
+
+  it("never puts the marks around the spaces of the selection", async () => {
+    await type("one two");
+    selectWords(" two");
+    await act(async () => formatButton("Strikethrough").click());
+    expect(value()).toBe("one ~~two~~");
+    expect(textBox().querySelector("s").textContent).toBe("two");
+  });
+
+  it("asks for a link's address beside the selected words, once words are selected", async () => {
+    await type("see the site");
+    expect(formatButton("Link").disabled).toBe(true);
+    selectWords("the site");
+    await act(async () => {});
+    expect(formatButton("Link").disabled).toBe(false);
+    await act(async () => formatButton("Link").click());
+    const prompt = document.querySelector('[role="dialog"][aria-label="Link"]');
+    const input = prompt.querySelector("input");
+    expect(document.activeElement).toBe(input);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "lummo.space");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    expect(document.querySelector('[role="dialog"][aria-label="Link"]')).toBeNull();
+    expect(value()).toBe("see [the site](https://lummo.space)");
+    const link = textBox().querySelector("a");
+    expect([link.textContent, link.dataset.href]).toEqual(["the site", "https://lummo.space"]);
+    // typing goes on after the link, not in it
+    expect(selection()).toEqual([value().length, value().length]);
   });
 });
 

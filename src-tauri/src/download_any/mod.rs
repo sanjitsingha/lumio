@@ -679,6 +679,9 @@ fn run_yt_dlp(app: &AppHandle, job: &Job, tools: &tools::Tools, source: &Source,
 
 fn finish(app: &AppHandle, id: u64, result: Result<(), String>) {
     let dl = app.state::<DownloadAny>();
+    if result.is_ok() && app.state::<AppState>().settings().download_any.completion_sound {
+        crate::focus::play_completion_sound(app);
+    }
     dl.job(id, |job| {
         job.pid = None;
         job.speed = None;
@@ -749,6 +752,20 @@ fn done_file(app: &AppHandle, id: u64) -> Result<PathBuf, String> {
 
 pub fn reveal(app: &AppHandle, id: u64) -> Result<(), String> {
     platform::launch::reveal_path(&done_file(app, id)?)
+}
+
+/// Deletes a finished download's file (to the Trash on Linux) and takes it off the list.
+pub fn delete_file(app: &AppHandle, id: u64) -> Result<DownloadAnyState, String> {
+    let path = done_file(app, id)?;
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::gio::prelude::FileExt;
+        gtk::gio::File::for_path(&path).trash(gtk::gio::Cancellable::NONE).map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "linux"))]
+    std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+    log::info!("download any: download {id} deleted");
+    Ok(clear(app, Some(id)))
 }
 
 pub fn open_file(app: &AppHandle, id: u64) -> Result<(), String> {

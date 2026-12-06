@@ -22,15 +22,26 @@ import { useUpdates } from "../hooks/useUpdates";
 import { toast } from "../stores/toastStore";
 
 const validPane = (id) => (PANES.some((p) => p.id === id) ? id : "general");
+/** "supersnippet/new": the page, and the view of it to show (the commands of its Shortcuts section). */
+const parseTarget = (target = "") => {
+  const [id, view = null] = target.split("/");
+  return { pane: validPane(id), view, at: Date.now() };
+};
 
 export default function SettingsPage() {
   const { settings, notices } = useSettingsState();
   const platform = usePlatform();
-  const [pane, setPane] = useState(() => validPane(window.location.hash.slice(1)));
+  const [pane, setPane] = useState(() => parseTarget(window.location.hash.slice(1)).pane);
+  // a view asked for, which its page takes in (`openAt`)
+  const [request, setRequest] = useState(() => parseTarget(window.location.hash.slice(1)));
   const updates = useUpdates();
 
   useEffect(() => {
-    const offNavigate = subscribe(EVENTS.navigate, (id) => setPane(validPane(id)));
+    const offNavigate = subscribe(EVENTS.navigate, (target) => {
+      const next = parseTarget(target);
+      setPane(next.pane);
+      setRequest(next);
+    });
     const offNotice = subscribe(EVENTS.notice, (message) => toast.info(message));
     return () => {
       offNavigate();
@@ -46,10 +57,10 @@ export default function SettingsPage() {
     capslock: <CapsLockPane />,
     shortcuts: <ShortcutsPane />,
     ai: <AiPane />,
-    autoquit: <AutoQuitPane />,
+    autoquit: <AutoQuitPane openAt={request.pane === "autoquit" ? request : null} />,
     focus: <FocusPane />,
-    downloadany: <DownloadAnyPane />,
-    supersnippet: <SuperSnippetPane />,
+    downloadany: <DownloadAnyPane openAt={request.pane === "downloadany" ? request : null} />,
+    supersnippet: <SuperSnippetPane openAt={request.pane === "supersnippet" ? request : null} />,
     notch: <NotchPane />,
     about: <About updates={updates} />,
   }[pane];

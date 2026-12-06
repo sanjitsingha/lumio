@@ -216,6 +216,17 @@ html[data-window="spotlight"] {
     filter: grayscale(1);
   }
 
+  /* Super Snippet's Text box: its Markdown shown as it looks */
+  .lm-rich-text strong {
+    font-weight: 600;
+  }
+  .lm-rich-text a {
+    color: var(--lm-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: text;
+  }
+
   .lm-switch {
     position: relative;
     width: 26px;

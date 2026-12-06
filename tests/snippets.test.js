@@ -142,7 +142,7 @@ describe("Super Snippet placeholders", () => {
     expect(applyFormat("Hi **there**", 5, 10, bold)).toEqual({ text: "Hi there", selection: [3, 8] });
     expect(applyFormat("Hi **there**", 3, 12, bold)).toEqual({ text: "Hi there", selection: [3, 8] });
     // another format's marks are left alone
-    expect(applyFormat("Hi **there**", 5, 10, italic)).toEqual({ text: "Hi **_there_**", selection: [6, 11] });
+    expect(applyFormat("Hi **there**", 5, 10, italic)).toEqual({ text: "Hi ***there***", selection: [6, 11] });
     // nothing selected: the marks, with the caret between them
     expect(applyFormat("Hi ", 3, 3, bold)).toEqual({ text: "Hi ****", selection: [5, 5] });
     // a link selects its address to be pasted over; without words, the caret goes where they go

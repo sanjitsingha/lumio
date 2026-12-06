@@ -26,7 +26,7 @@ use crate::{clips, events};
 use placeholder::{Context, Rendered};
 use store::Store;
 pub use store::{Check, Draft, Snippet};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub use expand::Key;
 
 /// Super Snippet's page in the Lummo window.

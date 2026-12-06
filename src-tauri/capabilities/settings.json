@@ -43,6 +43,7 @@
     "allow-cancel-download",
     "allow-clear-download",
     "allow-reveal-download",
+    "allow-delete-download",
     "allow-open-download",
     "allow-get-snippets",
     "allow-check-snippet",

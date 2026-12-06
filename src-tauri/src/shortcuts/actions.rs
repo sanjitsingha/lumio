@@ -4,7 +4,7 @@ use std::sync::{LazyLock, Mutex};
 use serde::Serialize;
 
 use crate::search::actions;
-use crate::search::inbuilt::INBUILT;
+use crate::search::inbuilt::{INBUILT, INBUILT_ACTIONS};
 use crate::search::system_settings::PAGES;
 
 /// Things a global shortcut can do. Add a variant + a slot to expose a new
@@ -52,9 +52,11 @@ static COMMANDS: LazyLock<Vec<SlotInfo>> = LazyLock::new(|| {
     let quick = actions::all().map(|a| (format!("action:{}", a.id), a.title));
     let pages = PAGES.iter().map(|p| (format!("setting:{}", p.id), p.title_here()));
     let inbuilt = INBUILT.iter().map(|a| (format!("lummo:{}", a.id), a.name));
+    let inbuilt_pages = INBUILT_ACTIONS.iter().map(|a| (format!("lummo:{}", a.local_id()), a.name));
     quick
         .chain(pages)
         .chain(inbuilt)
+        .chain(inbuilt_pages)
         .map(|(id, label)| SlotInfo {
             id: Box::leak(id.into_boxed_str()),
             action: ShortcutAction::RunCommand,

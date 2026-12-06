@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
-import { Clock, Plus, Search, X } from "lucide-react";
-import { Group, Select, placeMenu } from "../../common/controls";
+import { ArrowLeft, ChevronRight, Clock, Plus, Search, X } from "lucide-react";
+import { Group, Select, ToggleRow, placeMenu } from "../../common/controls";
 import { PANES, PaneIcon } from "../Sidebar";
 import { ResultIcon } from "../../spotlight/ResultIcon";
+import { AppShortcuts } from "../CommandGroups";
 import { useSettings, useUpdateSettings } from "../../../hooks/useSettings";
 import { api } from "../../../services/tauri";
 import { DEFAULT_RULE, HOUR_OPTIONS, appStatus, clockName, durationOptions, minuteOptions } from "../../../utils/autoQuit";
@@ -17,6 +18,8 @@ const WHEN = [
   { value: "at", label: "At" },
 ];
 const STATUS_EVERY_MS = 5000;
+/** Which of Auto Quit's pages shows, kept while other pages are shown. */
+let keptView = null;
 const pane = PANES.find((p) => p.id === "autoquit");
 
 /** The section's icon and name, above its settings. */
@@ -66,10 +69,10 @@ function useStatus(rules) {
   return { status, now };
 }
 
-/** The time now, in minutes after midnight: where "At" starts. */
+/** Where "At" starts: the next five-minute mark after now, so that choosing it does not quit the app at once. */
 const nowOfDay = () => {
   const now = new Date();
-  return now.getHours() * 60 + now.getMinutes();
+  return ((Math.floor((now.getHours() * 60 + now.getMinutes()) / 5) + 1) * 5) % (24 * 60);
 };
 
 const ROW = 32;
@@ -386,7 +389,7 @@ function AppPicker({ apps, onPick, onClose }) {
  * Auto Quit: apps that Lummo quits when they were not used, or were open,
  * for the time chosen for each.
  */
-export default function AutoQuitPane() {
+export default function AutoQuitPane({ openAt = null }) {
   const settings = useSettings();
   const update = useUpdateSettings();
   const rules = useMemo(() => settings?.autoQuit?.rules ?? [], [settings]);
@@ -395,6 +398,18 @@ export default function AutoQuitPane() {
   const [picking, setPicking] = useState(false);
   const byKey = useMemo(() => new Map((apps ?? []).map((a) => [a.key, a])), [apps]);
   const save = (next) => update({ autoQuit: { rules: next } });
+  const enabled = settings?.autoQuit?.enabled ?? true;
+  // the main page or the apps' page, kept while other pages are shown
+  const [view, setViewNow] = useState(keptView);
+  const setView = (next) => {
+    keptView = next;
+    setViewNow(next);
+  };
+  // the page asked for by a hotkey or an alias: Apps to Quit
+  useEffect(() => {
+    if (openAt?.view === "apps") setView("apps");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new request
+  }, [openAt?.at]);
 
   if (status && !status.supported) {
     return (
@@ -408,22 +423,63 @@ export default function AutoQuitPane() {
   }
 
   const left = apps?.filter((a) => !rules.some((r) => r.app === a.key)) ?? null;
-  return (
+  const home = (
     <div>
       <Header />
-      <div className="mb-3 flex items-center justify-between gap-3 px-1">
-        <h3 className="text-[12px] text-secondary">Quit apps automatically</h3>
+      <Group title="Auto Quit">
+        <ToggleRow label="Enable Auto Quit" checked={enabled} onChange={(on) => update({ autoQuit: { enabled: on } })} />
+        <ToggleRow
+          label="Completion Sound"
+          description="Play a chime when Lummo quits an app."
+          checked={settings?.autoQuit?.completionSound ?? true}
+          onChange={(completionSound) => update({ autoQuit: { completionSound } })}
+        />
+      </Group>
+      <Group title="Actions">
         <button
           type="button"
-          disabled={picking}
+          onClick={() => setView("apps")}
+          className="flex min-h-[44px] w-full items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-fill"
+        >
+          <PaneIcon icon={pane.icon} size={20} />
+          <span className="mr-auto min-w-0 truncate text-[13px] text-label">Apps to Quit</span>
+          <ChevronRight size={15} className="shrink-0 text-tertiary" aria-hidden />
+        </button>
+      </Group>
+      <AppShortcuts
+        commands={[
+          { id: "lummo:autoquit", title: "Open Auto Quit" },
+          { id: "lummo:autoquit/apps", title: "Apps to Quit" },
+        ]}
+      />
+    </div>
+  );
+
+  // the apps and their rules, on a page of their own
+  if (view !== "apps") return home;
+  return (
+    <div>
+      <div className="mb-5 flex items-center gap-2 pt-1">
+        <button
+          type="button"
+          onClick={() => setView(null)}
+          aria-label="Back to Auto Quit"
+          title="Back"
+          className="flex h-[28px] w-[28px] items-center justify-center rounded-[6px] text-secondary hover:bg-fill-strong hover:text-label"
+        >
+          <ArrowLeft size={16} aria-hidden />
+        </button>
+        <h2 className="text-[15px] font-semibold text-label">Apps to Quit</h2>
+        <button
+          type="button"
           onClick={() => {
             // apps installed since the page opened are offered too
             reloadApps();
             setPicking(true);
           }}
-          className="-mr-1 flex h-[24px] items-center gap-1 rounded-[5px] px-2 text-[12px] text-label hover:bg-fill-strong disabled:opacity-40"
+          className="ml-auto flex h-[30px] items-center gap-1.5 rounded-[7px] px-3 text-[12.5px] font-medium text-accent hover:bg-fill-strong"
         >
-          <Plus size={13} aria-hidden />
+          <Plus size={14} strokeWidth={2.25} aria-hidden />
           Add App
         </button>
       </div>
@@ -455,6 +511,7 @@ export default function AutoQuitPane() {
           }}
         />
       )}
+      {!enabled && <p className="mb-3 px-1 text-[12px] text-secondary">Auto Quit is turned off: these rules wait until it is on again.</p>}
       <p className="-mt-3 px-1 text-[11.5px] leading-[16px] font-light text-secondary">
         Lummo waits until you leave an app before it quits it for not being used or being open too long; when you are away, or at the time you set, it quits it right then. It asks the app to quit, as logging out does, so an app that keeps unsaved work only in memory may lose it.
       </p>

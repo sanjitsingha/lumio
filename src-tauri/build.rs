@@ -62,6 +62,7 @@ const COMMANDS: &[&str] = &[
     "cancel_download",
     "clear_download",
     "reveal_download",
+    "delete_download",
     "open_download",
     // Super Snippet
     "get_snippets",

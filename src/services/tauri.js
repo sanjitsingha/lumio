@@ -76,6 +76,7 @@ export const api = {
   /** `id` null: every finished one. */
   clearDownload: (id = null) => invoke("clear_download", { id }),
   revealDownload: (id) => invoke("reveal_download", { id }),
+  deleteDownload: (id) => invoke("delete_download", { id }),
   openDownload: (id) => invoke("open_download", { id }),
   /** The system's folder picker; the new state, or the same when the user cancels. */
   chooseDownloadFolder: () => invoke("choose_download_folder"),

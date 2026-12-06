@@ -1,6 +1,6 @@
 //! Typing a snippet's keyword in any app puts the snippet in its place.
 //!
-//! The platform watches the keyboard (`platform::windows::typing`) and tells
+//! The platform watches the keyboard (`platform::{windows,linux}::typing`) and tells
 //! each character typed, each Backspace, and each break: a shortcut, a key
 //! that moves the caret, a click, another window in front. [`Typed`] keeps
 //! only as much of it as the longest keyword can reach back, in memory, and
@@ -22,7 +22,7 @@ use crate::app_state::AppState;
 const KEPT_AT_LEAST: usize = 64;
 
 /// What the keyboard did, as far as keywords care.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
     /// A character typed, with the keyboard layout of the window in front.
@@ -39,7 +39,7 @@ pub struct Typed {
     chars: Vec<char>,
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 impl Typed {
     /// Follows one key; when what was typed now ends with one of `keywords`
     /// (longest first), that keyword, and the typing starts over.
@@ -97,12 +97,14 @@ pub fn keywords(snippets: &[Snippet]) -> Vec<Keyword> {
 /// been typed, and the keyboard being watched.
 #[derive(Default)]
 pub struct Expansion {
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
     keywords: RwLock<Vec<Keyword>>,
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
     typed: Mutex<Typed>,
     #[cfg(windows)]
     watching: Mutex<Option<crate::platform::windows::typing::Typing>>,
+    #[cfg(target_os = "linux")]
+    watching: Mutex<Option<crate::platform::linux::typing::Typing>>,
 }
 
 /// Takes in the snippets' keywords as they are now, and watches the keyboard
@@ -116,8 +118,11 @@ pub fn update(app: &AppHandle, snippets: &[Snippet]) {
     watch(app, &expansion, on);
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn watch(app: &AppHandle, expansion: &Expansion, on: bool) {
+    #[cfg(target_os = "linux")]
+    use crate::platform::linux::typing::Typing;
+    #[cfg(windows)]
     use crate::platform::windows::typing::Typing;
     let mut watching = expansion.watching.lock().unwrap_or_else(|e| e.into_inner());
     if on == watching.is_some() {
@@ -139,11 +144,11 @@ fn watch(app: &AppHandle, expansion: &Expansion, on: bool) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn watch(_app: &AppHandle, _expansion: &Expansion, _on: bool) {}
 
 /// One key from the keyboard, on the thread that follows them.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn on_key(app: &AppHandle, key: Key) {
     let Some(expansion) = app.try_state::<Expansion>() else { return };
     let found = {
@@ -157,23 +162,32 @@ fn on_key(app: &AppHandle, key: Key) {
 }
 
 /// Puts the snippet in place of its keyword, just typed, in the app in front.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn expand(app: &AppHandle, keyword: &Keyword) {
-    use crate::platform::windows::{auto_quit, typing};
+    #[cfg(target_os = "linux")]
+    use crate::platform::linux::typing;
+    #[cfg(windows)]
+    use crate::platform::windows::typing;
     let settings = app.state::<AppState>().settings().super_snippet;
     if !settings.enabled || typing::lummo_in_front() {
         return;
     }
-    if !settings.disabled_applications.is_empty()
-        && auto_quit::foreground_app(&settings.disabled_applications).is_some_and(|app| settings.disabled_applications.contains(&app))
-    {
-        return;
+    if !settings.disabled_applications.is_empty() {
+        #[cfg(windows)]
+        let front = crate::platform::windows::auto_quit::foreground_app(&settings.disabled_applications);
+        #[cfg(target_os = "linux")]
+        let front = typing::front_app();
+        if front.is_some_and(|app| settings.disabled_applications.contains(&app)) {
+            return;
+        }
     }
     let rendered = match super::fill(app, &keyword.snippet, &Default::default()) {
         Ok((_, rendered)) => rendered,
         // why, but never what: that is the user's text
         Err(e) => return log::warn!("snippets: a keyword was typed, but its snippet could not be filled in: {e}"),
     };
+    // which snippet, never what was typed
+    log::info!("snippets: a keyword was typed, putting snippet {} in its place", keyword.snippet);
     typing::keys_up();
     let erase = keyword.chars.len();
     let put = if typing::quick_to_type(&rendered.text) {

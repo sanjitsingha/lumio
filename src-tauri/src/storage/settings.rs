@@ -26,6 +26,7 @@ pub struct Settings {
     pub caps_lock: CapsLockSettings,
     pub appearance: AppearanceSettings,
     pub super_snippet: SuperSnippetSettings,
+    pub download_any: DownloadAnySettings,
     pub notch: NotchSettings,
     pub ai: AiSettings,
     pub auto_quit: AutoQuitSettings,
@@ -37,8 +38,10 @@ pub struct Settings {
 }
 
 /// The sections `Settings` reads; any other top-level key is kept in `unknown`.
-const SECTIONS: &[&str] =
-    &["schemaVersion", "general", "spotlight", "shortcuts", "commands", "capsLock", "appearance", "superSnippet", "notch", "ai", "autoQuit"];
+const SECTIONS: &[&str] = &[
+    "schemaVersion", "general", "spotlight", "shortcuts", "commands", "capsLock", "appearance", "superSnippet", "downloadAny", "notch", "ai",
+    "autoQuit",
+];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -51,6 +54,7 @@ impl Default for Settings {
             caps_lock: CapsLockSettings::default(),
             appearance: AppearanceSettings::default(),
             super_snippet: SuperSnippetSettings::default(),
+            download_any: DownloadAnySettings::default(),
             notch: NotchSettings::default(),
             ai: AiSettings::default(),
             auto_quit: AutoQuitSettings::default(),
@@ -91,10 +95,19 @@ fn default_quit_at() -> u32 {
     23 * 60
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AutoQuitSettings {
+    pub enabled: bool,
+    /// A chime when Lummo quits an app.
+    pub completion_sound: bool,
     pub rules: Vec<AutoQuitRule>,
+}
+
+impl Default for AutoQuitSettings {
+    fn default() -> Self {
+        Self { enabled: true, completion_sound: true, rules: Vec::new() }
+    }
 }
 
 /// One minute to one day.
@@ -360,6 +373,21 @@ pub struct AppearanceSettings {
     pub text_size: TextSize,
 }
 
+/// Download Any (Settings → Download Any); its folder is kept with its downloads.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DownloadAnySettings {
+    pub enabled: bool,
+    /// A chime when a download is done.
+    pub completion_sound: bool,
+}
+
+impl Default for DownloadAnySettings {
+    fn default() -> Self {
+        Self { enabled: true, completion_sound: true }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SuperSnippetSettings {
@@ -507,6 +535,7 @@ impl Settings {
         settings.caps_lock = section(obj, "capsLock", &mut warnings);
         settings.appearance = section(obj, "appearance", &mut warnings);
         settings.super_snippet = section(obj, "superSnippet", &mut warnings);
+        settings.download_any = section(obj, "downloadAny", &mut warnings);
         settings.notch = section(obj, "notch", &mut warnings);
         settings.ai = section(obj, "ai", &mut warnings);
         settings.auto_quit = section(obj, "autoQuit", &mut warnings);
@@ -587,6 +616,22 @@ impl Settings {
         fixes.extend(self.shortcuts.sanitize());
         self.schema_version = SCHEMA_VERSION;
         fixes
+    }
+
+    /// The applications that are part of Lummo and turned off on their pages:
+    /// Spotlight neither finds nor opens them (a pasted link's result included).
+    pub fn inbuilt_off(&self) -> Vec<&'static str> {
+        let mut off = Vec::new();
+        if !self.super_snippet.enabled {
+            off.push("lummo:supersnippet");
+        }
+        if !self.download_any.enabled {
+            off.push("lummo:downloadany");
+        }
+        if !self.auto_quit.enabled {
+            off.push("lummo:autoquit");
+        }
+        off
     }
 
     /// Whether a command can run: Spotlight and its group are on, and so is the command.

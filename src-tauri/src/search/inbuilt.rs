@@ -19,6 +19,7 @@ pub struct InbuiltApp {
 pub const FOCUS: &str = "focus";
 pub const DOWNLOAD_ANY: &str = "downloadany";
 pub const SUPER_SNIPPET: &str = "supersnippet";
+pub const AUTO_QUIT: &str = "autoquit";
 
 /// `public/inbuilt/<id>.svg` (or `.png`, which `ResultIcon.jsx` is told of) is the icon of each.
 pub static INBUILT: &[InbuiltApp] = &[
@@ -48,10 +49,44 @@ pub static INBUILT: &[InbuiltApp] = &[
         description: "Text Expander",
         keywords: &["snippets", "text expander", "text replacement", "templates", "canned responses", "autotext"],
     },
+    InbuiltApp {
+        id: AUTO_QUIT,
+        name: "Auto Quit",
+        description: "Quit Apps Automatically",
+        keywords: &["quit apps", "close apps", "auto close", "app timer"],
+    },
 ];
 
-/// Opens an app of [`INBUILT`]; Download Any with the video a pasted link names.
-pub type Open = Arc<dyn Fn(&'static str, Option<&str>) + Send + Sync>;
+/// A page of an app of [`INBUILT`], with an alias and a hotkey of its own:
+/// `lummo:<app>/<view>` opens the app's page at that view.
+pub struct InbuiltAction {
+    pub app: &'static str,
+    pub view: &'static str,
+    pub name: &'static str,
+}
+
+pub static INBUILT_ACTIONS: &[InbuiltAction] = &[
+    InbuiltAction { app: SUPER_SNIPPET, view: "new", name: "Create Snippet" },
+    InbuiltAction { app: SUPER_SNIPPET, view: "all", name: "All Snippets" },
+    InbuiltAction { app: DOWNLOAD_ANY, view: "new", name: "New Download" },
+    InbuiltAction { app: DOWNLOAD_ANY, view: "history", name: "Download History" },
+    InbuiltAction { app: AUTO_QUIT, view: "apps", name: "Apps to Quit" },
+];
+
+impl InbuiltAction {
+    /// Its local id: `supersnippet/new`.
+    pub fn local_id(&self) -> String {
+        format!("{}/{}", self.app, self.view)
+    }
+}
+
+fn find_action(local_id: &str) -> Option<&'static InbuiltAction> {
+    INBUILT_ACTIONS.iter().find(|a| local_id.split_once('/') == Some((a.app, a.view)))
+}
+
+/// Opens an app of [`INBUILT`]: Download Any with the video a pasted link
+/// names, or the app's page at one of its views ([`INBUILT_ACTIONS`]).
+pub type Open = Arc<dyn Fn(&'static str, Option<&str>, Option<&'static str>) + Send + Sync>;
 
 /// Before the video's id in the local id of "Open in Download Any".
 const VIDEO: &str = "downloadany/";
@@ -77,6 +112,22 @@ impl InbuiltProvider {
             title: app.name.into(),
             subtitle: (self.status)(id).unwrap_or_else(|| app.description.into()),
             icon: ResultIcon::Inbuilt { name: id },
+            score,
+            reveal: false,
+            note: None,
+            actions: Vec::new(),
+        }
+    }
+
+    /// One of the apps' pages, as a command: "Create Snippet" in Super Snippet.
+    fn action_result(&self, action: &InbuiltAction, score: f32) -> SearchResult {
+        let app = find(action.app).expect("an action's app is part of Lummo");
+        SearchResult {
+            id: format!("lummo:{}", action.local_id()),
+            kind: ResultKind::App,
+            title: action.name.into(),
+            subtitle: app.name.into(),
+            icon: ResultIcon::Inbuilt { name: action.app },
             score,
             reveal: false,
             note: None,
@@ -136,20 +187,33 @@ impl SearchProvider for InbuiltProvider {
                 out.push(self.to_result(app, app.id, score as f32));
             }
         }
+        for action in INBUILT_ACTIONS {
+            // a little below the apps themselves
+            if let Some(score) = ctx.query.score(&fold(action.name), true) {
+                out.push(self.action_result(action, (score * 9 / 10) as f32));
+            }
+        }
     }
 
     fn execute(&self, local_id: &str, _mode: ExecuteMode) -> AppResult<ExecutedItem> {
+        if let Some(action) = find_action(local_id) {
+            (self.open)(action.app, None, Some(action.view));
+            return Ok(ExecutedItem { kind: ResultKind::App, title: action.name.into(), subtitle: find(action.app).map(|a| a.name).unwrap_or("").into() });
+        }
         if let Some(video) = video(local_id) {
-            (self.open)(DOWNLOAD_ANY, Some(video));
+            (self.open)(DOWNLOAD_ANY, Some(video), None);
             let result = self.video_result(video, 0.0);
             return Ok(ExecutedItem { kind: result.kind, title: result.title, subtitle: result.subtitle });
         }
         let app = find(local_id).ok_or_else(|| AppError::NotFound("This application is no longer part of Lummo.".into()))?;
-        (self.open)(app.id, None);
+        (self.open)(app.id, None, None);
         Ok(ExecutedItem { kind: ResultKind::App, title: app.name.into(), subtitle: app.description.into() })
     }
 
     fn resolve(&self, local_id: &str) -> Option<SearchResult> {
+        if let Some(action) = find_action(local_id) {
+            return Some(self.action_result(action, 0.0));
+        }
         if let Some(video) = video(local_id) {
             return Some(self.video_result(video, 0.0));
         }
@@ -168,7 +232,7 @@ mod tests {
     fn provider(status: Option<&'static str>) -> (InbuiltProvider, Opened) {
         let opened: Opened = Arc::default();
         let record = opened.clone();
-        let open: Open = Arc::new(move |id, video| record.lock().unwrap().push((id, video.map(str::to_string))));
+        let open: Open = Arc::new(move |id, video, view| record.lock().unwrap().push((id, video.or(view).map(str::to_string))));
         (InbuiltProvider::new(open, Arc::new(move |_| status.map(str::to_string))), opened)
     }
 
@@ -185,7 +249,8 @@ mod tests {
     fn focus_is_found_like_an_application() {
         for raw in ["focus", "Foc", "fcous", "timer", "pomodoro", "focus timer", "countdown"] {
             let found = found(raw);
-            assert_eq!(found.len(), 1, "{raw}");
+            // the app first, its pages after it
+            assert!(!found.is_empty(), "{raw}");
             assert_eq!((found[0].id.as_str(), found[0].kind, found[0].subtitle.as_str()), ("lummo:focus", ResultKind::App, "Focus Timer"));
         }
         for raw in ["chrome", "files", "time in dubai", "z"] {
@@ -197,7 +262,8 @@ mod tests {
     fn download_any_is_found_by_what_it_does() {
         for raw in ["download any", "Download", "youtube", "YouTube downloader", "mp3", "thumbnail", "video downloader"] {
             let found = found(raw);
-            assert_eq!(found.len(), 1, "{raw}");
+            // the app first, its pages after it
+            assert!(!found.is_empty(), "{raw}");
             assert_eq!((found[0].id.as_str(), found[0].subtitle.as_str()), ("lummo:downloadany", "YouTube Downloader"));
         }
     }
@@ -206,7 +272,8 @@ mod tests {
     fn super_snippet_is_found_by_what_it_does() {
         for raw in ["super snippet", "Snippet", "snippets", "text expander", "templates", "canned responses"] {
             let found = found(raw);
-            assert_eq!(found.len(), 1, "{raw}");
+            // the app first, its pages after it
+            assert!(!found.is_empty(), "{raw}");
             assert_eq!((found[0].id.as_str(), found[0].subtitle.as_str()), ("lummo:supersnippet", "Text Expander"));
         }
     }
@@ -245,6 +312,18 @@ mod tests {
         }
         // a bare id is searched like any other word
         assert!(found("dQw4w9WgXcQ").is_empty());
+    }
+
+    #[test]
+    fn the_apps_pages_open_by_name_and_as_commands() {
+        let (provider, opened) = provider(None);
+        let found = found("create snippet");
+        assert_eq!((found[0].id.as_str(), found[0].subtitle.as_str()), ("lummo:supersnippet/new", "Super Snippet"));
+        assert_eq!(provider.resolve("downloadany/history").unwrap().title, "Download History");
+        provider.execute("autoquit/apps", ExecuteMode::Open).unwrap();
+        provider.execute("downloadany/new", ExecuteMode::Open).unwrap();
+        assert_eq!(*opened.lock().unwrap(), [("autoquit", Some("apps".into())), ("downloadany", Some("new".into()))]);
+        assert!(provider.resolve("supersnippet/nope").is_none());
     }
 
     #[test]

@@ -62,6 +62,11 @@ pub fn reveal_download(app: AppHandle, id: u64) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub fn delete_download(app: AppHandle, id: u64) -> AppResult<DownloadAnyState> {
+    download_any::delete_file(&app, id).map_err(AppError::Launch)
+}
+
+#[tauri::command]
 pub fn open_download(app: AppHandle, id: u64) -> AppResult<()> {
     download_any::open_file(&app, id).map_err(AppError::Launch)
 }

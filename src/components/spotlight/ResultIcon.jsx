@@ -459,7 +459,7 @@ function Tile({ Icon, size }) {
 }
 
 /** Apps that are part of Lummo whose icon is a picture, not `public/inbuilt/<name>.svg`. */
-const INBUILT_PNG = new Set(["downloadany"]);
+const INBUILT_PNG = new Set(["downloadany", "autoquit"]);
 
 function SystemIcon({ src, size, onError }) {
   return (

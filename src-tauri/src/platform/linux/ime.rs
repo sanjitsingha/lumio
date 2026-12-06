@@ -103,7 +103,7 @@ fn parse(message: &gio::DBusMessage) -> Option<InputMethodEvent> {
 
 /// IBus's address, found the way libibus finds it: `IBUS_ADDRESS`, else the
 /// bus file for this machine and display.
-fn address() -> Result<String, String> {
+pub(super) fn address() -> Result<String, String> {
     if let Ok(a) = std::env::var("IBUS_ADDRESS") {
         if !a.is_empty() {
             return Ok(a);

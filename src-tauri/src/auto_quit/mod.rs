@@ -3,7 +3,7 @@
 //! is away, or at a time of day. "Not used for" and "Open for" wait until none
 //! of the app's windows has the keyboard; a time of day is kept to the minute.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -35,8 +35,8 @@ struct Tracker {
     quit: HashMap<String, u64>,
     /// The local time of the last look, in minutes since 1970 as the clock on the wall says.
     last_local: Option<i64>,
-    /// Apps whose time of day has come while they were in use.
-    pending: HashSet<String>,
+    /// The day each app was last quit at its time of day, so that it is once a day.
+    fired: HashMap<String, i64>,
 }
 
 static TRACKER: Mutex<Option<Tracker>> = Mutex::new(None);
@@ -50,6 +50,16 @@ fn passed(from: i64, to: i64, at: u32) -> bool {
     const DAY: i64 = 24 * 60;
     let last = (to - i64::from(at)).div_euclid(DAY) * DAY + i64::from(at);
     last > from && last <= to
+}
+
+/// The day of a rule's time `at` when it is due now: during its minute, or
+/// passed since the last look (the computer slept through it); else None.
+fn time_of_day_due(last: Option<i64>, now: Option<i64>, at: u32) -> Option<i64> {
+    const DAY: i64 = 24 * 60;
+    let now = now?;
+    let in_its_minute = now.rem_euclid(DAY) == i64::from(at);
+    let slept_through = last.is_some_and(|from| passed(from, now, at));
+    (in_its_minute || slept_through).then(|| (now - i64::from(at)).div_euclid(DAY))
 }
 
 /// What the user and the clock are doing now.
@@ -66,7 +76,6 @@ fn decide(tracker: &mut Tracker, rules: &[AutoQuitRule], windows: &[OpenWindow],
     let mut due = Vec::new();
     let running = |app: &String| windows.iter().any(|w| &w.app_id == app);
     tracker.running.retain(|app, _| running(app));
-    tracker.pending.retain(|app| running(app));
     let last_local = tracker.last_local;
     tracker.last_local = now.local;
     for rule in rules {
@@ -80,11 +89,6 @@ fn decide(tracker: &mut Tracker, rules: &[AutoQuitRule], windows: &[OpenWindow],
             seen.used = now.ms;
         }
         let seen = *seen;
-        if let (QuitWhen::At, Some(from), Some(to)) = (rule.when, last_local, now.local) {
-            if passed(from, to, rule.at) {
-                tracker.pending.insert(rule.app.clone());
-            }
-        }
         if tracker.quit.get(&rule.app).is_some_and(|at| now.ms.saturating_sub(*at) < QUIT_GRACE_MS) {
             continue;
         }
@@ -93,7 +97,13 @@ fn decide(tracker: &mut Tracker, rules: &[AutoQuitRule], windows: &[OpenWindow],
             // nobody is there to be disturbed
             QuitWhen::Away => now.idle_ms.is_some_and(|idle| idle >= time),
             // a time of day is meant to the minute, also for the app in use
-            QuitWhen::At => tracker.pending.remove(&rule.app),
+            QuitWhen::At => match time_of_day_due(last_local, now.local, rule.at) {
+                Some(day) if tracker.fired.get(&rule.app) != Some(&day) => {
+                    tracker.fired.insert(rule.app.clone(), day);
+                    true
+                }
+                _ => false,
+            },
             // the others never under the user's hands
             _ if focused => false,
             QuitWhen::Unused => now.ms.saturating_sub(seen.used) >= time,
@@ -123,10 +133,12 @@ pub fn start(app: &AppHandle) {
 
 fn check(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let rules = state.settings().auto_quit.rules;
+    let settings = state.settings().auto_quit;
+    let rules = settings.rules;
     let mut guard = TRACKER.lock().unwrap_or_else(|e| e.into_inner());
     let tracker = guard.get_or_insert_with(Tracker::default);
-    if rules.is_empty() {
+    // turned off: nothing is watched, and every rule starts over once it is on again
+    if rules.is_empty() || !settings.enabled {
         tracker.running.clear();
         return;
     }
@@ -146,6 +158,9 @@ fn check(app: &AppHandle) {
                     QuitWhen::At => format!("at {:02}:{:02}", rule.at / 60, rule.at % 60),
                 };
                 log::info!("auto quit: asked {app_id} to quit ({why})");
+                if settings.completion_sound {
+                    crate::focus::play_completion_sound(app);
+                }
                 tracker.quit.insert(app_id.clone(), now.ms);
                 tracker.running.remove(&app_id);
             }
@@ -268,22 +283,36 @@ mod tests {
     #[test]
     fn an_app_is_quit_at_its_time_of_day_once() {
         let day = 24 * 60 * 400;
-        let clock = |h: i64, m: i64, idle| Now { ms: 0, idle_ms: idle, local: Some(day + h * 60 + m) };
+        let clock = |h: i64, m: i64| Now { ms: 0, idle_ms: None, local: Some(day + h * 60 + m) };
         let mut t = Tracker::default();
         let rules = [AutoQuitRule { at: 23 * 60, ..rule("mail.desktop", QuitWhen::At, 0) }];
         let (left, used) = ([window("mail.desktop", false)], [window("mail.desktop", true)]);
-        assert!(decide(&mut t, &rules, &used, &clock(22, 59, None)).is_empty());
+        assert!(decide(&mut t, &rules, &used, &clock(22, 59)).is_empty());
         // on time, even while it is in use
-        assert_eq!(decide(&mut t, &rules, &used, &clock(23, 0, None)), ["mail.desktop"]);
-        assert!(decide(&mut t, &rules, &left, &clock(23, 5, None)).is_empty());
-        // opened again later that night: not again until the next day
+        assert_eq!(decide(&mut t, &rules, &used, &clock(23, 0)), ["mail.desktop"]);
+        // opened again in that minute or later that night: not again until the next day
         t.quit.clear();
-        assert!(decide(&mut t, &rules, &left, &clock(23, 30, None)).is_empty());
-        assert!(decide(&mut t, &rules, &left, &clock(24 + 22, 0, None)).is_empty());
-        assert_eq!(decide(&mut t, &rules, &left, &clock(24 + 23, 1, None)), ["mail.desktop"]);
+        assert!(decide(&mut t, &rules, &left, &clock(23, 0)).is_empty());
+        assert!(decide(&mut t, &rules, &left, &clock(23, 30)).is_empty());
+        assert!(decide(&mut t, &rules, &left, &clock(24 + 22, 59)).is_empty());
+        assert_eq!(decide(&mut t, &rules, &left, &clock(24 + 23, 0)), ["mail.desktop"]);
         // a computer asleep over the time quits it on waking; past midnight too
         assert!(passed(day + 22 * 60, day + 24 * 60 + 60, 23 * 60));
         assert!(passed(day + 23 * 60 + 50, day + 24 * 60 + 10, 0));
         assert!(!passed(day + 23 * 60, day + 23 * 60 + 10, 23 * 60));
+    }
+
+    #[test]
+    fn a_rule_set_for_the_minute_it_is_quits_at_once() {
+        let day = 24 * 60 * 400;
+        let mut t = Tracker::default();
+        let rules = [AutoQuitRule { at: 17 * 60 + 40, ..rule("appcenter.desktop", QuitWhen::At, 0) }];
+        // Lummo's very first look, during that minute
+        let now = Now { ms: 0, idle_ms: None, local: Some(day + 17 * 60 + 40) };
+        assert_eq!(decide(&mut t, &rules, &[window("appcenter.desktop", false)], &now), ["appcenter.desktop"]);
+        // asleep through it, waking later: quit on waking
+        let mut t = Tracker { last_local: Some(day + 17 * 60), ..Default::default() };
+        let now = Now { ms: 0, idle_ms: None, local: Some(day + 18 * 60) };
+        assert_eq!(decide(&mut t, &rules, &[window("appcenter.desktop", false)], &now), ["appcenter.desktop"]);
     }
 }

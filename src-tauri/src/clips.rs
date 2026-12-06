@@ -670,6 +670,56 @@ pub fn put_text(app: &AppHandle, text: &str) -> Result<(), String> {
     result.recv().map_err(|e| e.to_string())
 }
 
+/// How long the compositor takes to see a new clipboard owner, and an app to read a paste.
+const CLIPBOARD_TAKEN: Duration = Duration::from_millis(120);
+const PASTE_READ_TIME: Duration = Duration::from_millis(500);
+
+/// The text on XWayland's clipboard now, the clipboard every app shares;
+/// none when it holds no text. Never called on GTK's main thread.
+fn x11_clipboard_text(app: &AppHandle) -> Option<String> {
+    let (tx, rx) = mpsc::channel();
+    app.run_on_main_thread(move || {
+        let Some(display) = x11_display() else {
+            let _ = tx.send(None);
+            return;
+        };
+        gtk::Clipboard::for_display(&display, &gdk::SELECTION_CLIPBOARD).request_text(move |_, text| {
+            let _ = tx.send(text.map(str::to_string));
+        });
+    })
+    .ok()?;
+    rx.recv_timeout(Duration::from_secs(1)).ok().flatten()
+}
+
+/// Puts `text` on XWayland's clipboard, kept out of the history: an app in
+/// front has no need to give up its focus for it, as Wayland's own would ask.
+fn put_x11_text(app: &AppHandle, text: &str) -> Result<(), String> {
+    let text = text.to_string();
+    let (done, result) = mpsc::channel();
+    expect_own_copy();
+    app.run_on_main_thread(move || {
+        let set = x11_display().map(|display| gtk::Clipboard::for_display(&display, &gdk::SELECTION_CLIPBOARD).set_text(&text));
+        let _ = done.send(set.ok_or("no X11 display for the clipboard".to_string()));
+    })
+    .map_err(|e| e.to_string())?;
+    result.recv().map_err(|e| e.to_string())?
+}
+
+/// Pastes `text` with `paste` (the keys), then puts the text that was on the
+/// clipboard back. A copy that was not text (a picture, files) is not put
+/// back. Neither joins the history. Never called on GTK's main thread.
+pub fn paste_text(app: &AppHandle, text: &str, paste: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    let before = x11_clipboard_text(app);
+    put_x11_text(app, text)?;
+    std::thread::sleep(CLIPBOARD_TAKEN);
+    let pasted = paste();
+    std::thread::sleep(PASTE_READ_TIME);
+    if let Some(before) = before {
+        put_x11_text(app, &before)?;
+    }
+    pasted
+}
+
 /// `lummo-icon://localhost/clip/<id>`: only what is in the history can be asked for.
 pub fn respond(app: &AppHandle, id: &str) -> Response<Vec<u8>> {
     screenshots::image_response(thumbnail(app, id))

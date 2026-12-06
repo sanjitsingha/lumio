@@ -5,7 +5,7 @@ use super::actions::{self, ActionsProvider};
 use super::apps::{AppIndex, AppsProvider};
 use super::files::{FileIndex, FilesProvider};
 use super::fuzzy::{fold, Query};
-use super::inbuilt::{InbuiltProvider, INBUILT};
+use super::inbuilt::{InbuiltProvider, INBUILT, INBUILT_ACTIONS};
 use super::system_settings::{SystemSettingsProvider, PAGES};
 use super::types::{CommandEntry, ExecuteMode, ResultKind, SearchResponse, SearchResult, Section};
 use super::web::WebSearchProvider;
@@ -29,6 +29,11 @@ pub struct SearchEngine {
     pub inbuilt: Arc<InbuiltProvider>,
     pub system_settings: Arc<SystemSettingsProvider>,
     pub history: Arc<History>,
+}
+
+/// Whether a result belongs to an application of Lummo that is turned off: the app itself or one of its own results.
+fn is_off(id: &str, off: &[&str]) -> bool {
+    off.iter().any(|app| id == *app || id.strip_prefix(app).is_some_and(|rest| rest.starts_with('/')))
 }
 
 impl SearchEngine {
@@ -75,7 +80,10 @@ impl SearchEngine {
         let inbuilt = INBUILT.iter().filter_map(|a| {
             Some(CommandEntry { result: self.inbuilt.resolve(a.id)?, keywords: a.keywords, category: None })
         });
-        quick.chain(pages).chain(apps).chain(inbuilt).collect()
+        let inbuilt_pages = INBUILT_ACTIONS
+            .iter()
+            .filter_map(|a| Some(CommandEntry { result: self.inbuilt.resolve(&a.local_id())?, keywords: &[], category: None }));
+        quick.chain(pages).chain(apps).chain(inbuilt).chain(inbuilt_pages).collect()
     }
 
     /// Puts the command whose alias was typed in full first.
@@ -98,7 +106,7 @@ impl SearchEngine {
         raw: &str,
         settings: &SpotlightSettings,
         commands: &CommandSettings,
-        super_snippet_enabled: bool,
+        off: &[&str],
         request_id: u64,
     ) -> SearchResponse {
         let started = Instant::now();
@@ -132,9 +140,7 @@ impl SearchEngine {
         });
         results.retain(|r| !commands.disabled.contains(&r.id));
         self.add_aliased(raw, settings, commands, &mut results);
-        if !super_snippet_enabled {
-            results.retain(|r| r.id != "lummo:supersnippet");
-        }
+        results.retain(|r| !is_off(&r.id, off));
         let results = finish(results, limit);
         let total = results.len();
         let sections = group(results);
@@ -174,12 +180,12 @@ impl SearchEngine {
     }
 
     /// Recently opened items that still exist, for the empty-query view.
-    pub fn recent(&self, limit: usize, commands: &CommandSettings, super_snippet_enabled: bool) -> Vec<SearchResult> {
+    pub fn recent(&self, limit: usize, commands: &CommandSettings, off: &[&str]) -> Vec<SearchResult> {
         self.history
             .recent(limit * 2)
             .into_iter()
             .filter(|item| !commands.disabled.contains(&item.id))
-            .filter(|item| super_snippet_enabled || item.id != "lummo:supersnippet")
+            .filter(|item| !is_off(&item.id, off))
             .filter_map(|item| {
                 let (provider_id, local) = split_id(&item.id)?;
                 self.providers.iter().find(|p| p.id() == provider_id)?.resolve(local)
@@ -277,20 +283,20 @@ mod tests {
         let apps = Arc::new(AppIndex::new());
         let files = FileIndex::new(dir.join("index"), None);
         let actions = Arc::new(ActionsProvider::new(apps.clone(), Arc::new(|| {})));
-        let inbuilt = Arc::new(InbuiltProvider::new(Arc::new(|_, _| {}), Arc::new(|_| None)));
+        let inbuilt = Arc::new(InbuiltProvider::new(Arc::new(|_, _, _| {}), Arc::new(|_| None)));
         let web = Arc::new(WebSearchProvider::new(Arc::new(String::new), apps.clone()));
         let history = Arc::new(History::load(dir.join("history.json")));
         SearchEngine::new(apps, files, actions, inbuilt, web, history)
     }
 
-    fn found_with_setting(engine: &SearchEngine, raw: &str, commands: &CommandSettings, super_snippet_enabled: bool) -> Vec<String> {
+    fn found_with_setting(engine: &SearchEngine, raw: &str, commands: &CommandSettings, off: &[&str]) -> Vec<String> {
         let settings = SpotlightSettings { web_search: false, ..Default::default() };
-        let response = engine.search(raw, &settings, commands, super_snippet_enabled, 1);
+        let response = engine.search(raw, &settings, commands, off, 1);
         response.sections.into_iter().flat_map(|s| s.results).map(|r| r.id).collect()
     }
 
     fn found(engine: &SearchEngine, raw: &str, commands: &CommandSettings) -> Vec<String> {
-        found_with_setting(engine, raw, commands, true)
+        found_with_setting(engine, raw, commands, &[])
     }
 
     #[test]
@@ -328,10 +334,10 @@ mod tests {
         let off = CommandSettings { disabled: vec![id.clone()], ..Default::default() };
         assert!(!found(&engine, "focus", &off).contains(&id));
         engine.execute(&id, ExecuteMode::Open, "foc", true).unwrap();
-        assert_eq!(engine.recent(3, &CommandSettings::default(), true)[0].id, id);
+        assert_eq!(engine.recent(3, &CommandSettings::default(), &[])[0].id, id);
         // as an application, it goes with them
         let settings = SpotlightSettings { search_applications: false, web_search: false, ..Default::default() };
-        let response = engine.search("focus", &settings, &CommandSettings::default(), true, 1);
+        let response = engine.search("focus", &settings, &CommandSettings::default(), &[], 1);
         assert!(response.sections.iter().flat_map(|s| &s.results).all(|r| r.id != id));
     }
 
@@ -343,8 +349,10 @@ mod tests {
         assert!(found(&engine, "super snippet", &CommandSettings::default()).contains(&id.to_string()));
 
         engine.execute(id, ExecuteMode::Open, "super snippet", true).unwrap();
-        assert!(!found_with_setting(&engine, "super snippet", &CommandSettings::default(), false).contains(&id.to_string()));
-        assert!(engine.recent(3, &CommandSettings::default(), false).iter().all(|result| result.id != id));
+        assert!(!found_with_setting(&engine, "super snippet", &CommandSettings::default(), &[id]).contains(&id.to_string()));
+        assert!(engine.recent(3, &CommandSettings::default(), &[id]).iter().all(|result| result.id != id));
+        // an app's own results go with it
+        assert!(is_off("lummo:downloadany/dQw4w9WgXcQ", &["lummo:downloadany"]) && !is_off("lummo:downloadanything", &["lummo:downloadany"]));
     }
 
     #[test]

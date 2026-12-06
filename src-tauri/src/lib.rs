@@ -179,14 +179,17 @@ fn setup(app: &mut tauri::App, launch: cli::Launch, plugin_map: PluginShortcutMa
     ));
     let (open_handle, status_handle) = (handle.clone(), handle.clone());
     let inbuilt = Arc::new(InbuiltProvider::new(
-        Arc::new(move |id, video| match id {
-            search::inbuilt::DOWNLOAD_ANY => download_any::open(&open_handle, video),
-            search::inbuilt::SUPER_SNIPPET => snippets::open(&open_handle),
+        Arc::new(move |id, video, view| match (id, view) {
+            // one of the app's pages: `supersnippet/new`
+            (_, Some(view)) => window_manager::open_settings(&open_handle, Some(&format!("{id}/{view}"))),
+            (search::inbuilt::DOWNLOAD_ANY, None) => download_any::open(&open_handle, video),
+            (search::inbuilt::SUPER_SNIPPET, None) => snippets::open(&open_handle),
+            (search::inbuilt::AUTO_QUIT, None) => window_manager::open_settings(&open_handle, Some("autoquit")),
             _ => focus::open(&open_handle),
         }),
         Arc::new(move |id| match id {
             search::inbuilt::DOWNLOAD_ANY => download_any::status(&status_handle),
-            search::inbuilt::SUPER_SNIPPET => None,
+            search::inbuilt::SUPER_SNIPPET | search::inbuilt::AUTO_QUIT => None,
             _ => focus::status(&status_handle),
         }),
     ));
@@ -379,6 +382,7 @@ pub fn run() {
             commands::download_any::cancel_download,
             commands::download_any::clear_download,
             commands::download_any::reveal_download,
+            commands::download_any::delete_download,
             commands::download_any::open_download,
             commands::snippets::get_snippets,
             commands::snippets::check_snippet,

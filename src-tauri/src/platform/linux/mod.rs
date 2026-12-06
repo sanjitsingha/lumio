@@ -9,8 +9,8 @@ pub mod browser;
 pub mod capslock;
 pub mod caret;
 pub mod cursor;
-pub mod file_dialog;
 pub mod desktop_entry;
+pub mod file_dialog;
 pub mod gala;
 pub mod icon_theme;
 pub mod ime;
@@ -24,6 +24,7 @@ pub mod super_key;
 pub mod system_commands;
 pub mod system_settings;
 pub mod toggles;
+pub mod typing;
 pub mod x11util;
 
 use super::PlatformInfo;

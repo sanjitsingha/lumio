@@ -228,7 +228,7 @@ export function matchPlaceholders(typed) {
  */
 export const FORMATS = [
   { id: "bold", label: "Bold", key: "b", keys: "Ctrl+B", before: "**", after: "**" },
-  { id: "italic", label: "Italic", key: "i", keys: "Ctrl+I", before: "_", after: "_" },
+  { id: "italic", label: "Italic", key: "i", keys: "Ctrl+I", before: "*", after: "*" },
   { id: "underline", label: "Underline", key: "u", keys: "Ctrl+U", before: "<u>", after: "</u>" },
   { id: "strikethrough", label: "Strikethrough", key: "x", shift: true, keys: "Ctrl+Shift+X", before: "~~", after: "~~" },
   { id: "link", label: "Link", key: "k", keys: "Ctrl+K", before: "[", after: "](url)" },
@@ -244,13 +244,21 @@ export const FORMATS = [
 export function applyFormat(text, start, end, format) {
   const { before, after } = format;
   const selected = text.slice(start, end);
-  if (start >= before.length && text.slice(start - before.length, start) === before && text.slice(end, end + after.length) === after) {
+  // a single "*" is italic only where the stars beside it are not a bold's "**" (one or three of them)
+  const stars = (from, step) => {
+    let n = 0;
+    while (text[from + n * step] === "*") n++;
+    return n;
+  };
+  const italic = before !== "*" || (stars(start - 1, -1) % 2 === 1 && stars(end, 1) % 2 === 1);
+  if (italic && start >= before.length && text.slice(start - before.length, start) === before && text.slice(end, end + after.length) === after) {
     return {
       text: text.slice(0, start - before.length) + selected + text.slice(end + after.length),
       selection: [start - before.length, end - before.length],
     };
   }
-  if (selected.length >= before.length + after.length && selected.startsWith(before) && selected.endsWith(after)) {
+  const wrapped = before !== "*" || (!selected.startsWith("**") && !selected.endsWith("**")) || selected.startsWith("***");
+  if (wrapped && selected.length >= before.length + after.length && selected.startsWith(before) && selected.endsWith(after)) {
     const inner = selected.slice(before.length, selected.length - after.length);
     return { text: text.slice(0, start) + inner + text.slice(end), selection: [start, start + inner.length] };
   }

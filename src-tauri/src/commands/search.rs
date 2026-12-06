@@ -20,7 +20,7 @@ pub async fn search(state: State<'_, AppState>, query: String, request_id: u64) 
     let engine = state.engine.clone();
     let settings = state.settings();
     tauri::async_runtime::spawn_blocking(move || {
-        engine.search(&query, &settings.spotlight, &settings.commands, settings.super_snippet.enabled, request_id)
+        engine.search(&query, &settings.spotlight, &settings.commands, &settings.inbuilt_off(), request_id)
     })
         .await
         .map_err(|e| AppError::Platform(format!("search task failed: {e}")))
@@ -60,8 +60,13 @@ pub async fn execute_result(
         return Err(AppError::Invalid("Invalid result.".into()));
     }
     let settings = state.settings();
-    if id == "lummo:supersnippet" && !settings.super_snippet.enabled {
-        return Err(AppError::Invalid("Super Snippet is disabled.".into()));
+    if let Some(app) = settings.inbuilt_off().into_iter().find(|app| id == *app || id.starts_with(&format!("{app}/"))) {
+        let name = match app {
+            "lummo:downloadany" => "Download Any",
+            "lummo:autoquit" => "Auto Quit",
+            _ => "Super Snippet",
+        };
+        return Err(AppError::Invalid(format!("{name} is turned off.")));
     }
     let engine = state.engine.clone();
     let keep_history = settings.spotlight.keep_history;
@@ -91,7 +96,7 @@ pub async fn get_recent_items(state: State<'_, AppState>, limit: Option<usize>) 
     }
     let engine = state.engine.clone();
     let limit = limit.unwrap_or(6).clamp(1, 20);
-    tauri::async_runtime::spawn_blocking(move || engine.recent(limit, &settings.commands, settings.super_snippet.enabled))
+    tauri::async_runtime::spawn_blocking(move || engine.recent(limit, &settings.commands, &settings.inbuilt_off()))
         .await
         .map_err(|e| AppError::Platform(e.to_string()))
 }
