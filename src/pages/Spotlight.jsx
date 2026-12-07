@@ -6,6 +6,8 @@ import { ResultList } from "../components/spotlight/ResultList";
 import { SpotlightFooter } from "../components/spotlight/SpotlightFooter";
 import { AI_PANEL_HEIGHT, AiPanel } from "../components/spotlight/AiPanel";
 import { QuickPanel } from "../components/spotlight/QuickPanel";
+import { InsidePanel } from "../components/spotlight/InsidePanel";
+import { Toaster } from "../components/common/Toaster";
 import { useSearch } from "../hooks/useSearch";
 import { useAutoHeight } from "../hooks/useAutoHeight";
 import { useConversionResults } from "../hooks/useConversionResults";
@@ -53,6 +55,8 @@ export default function SpotlightPage() {
   const [launchError, setLaunchError] = useState(null);
   // the area below the results, opened with Tab while the search field is empty
   const [quickOpen, setQuickOpen] = useState(false);
+  // a page of one of Lummo's apps, open in place of the results: its result id
+  const [inside, setInside] = useState(null);
   const quickRef = useRef(null);
   // the answer below the results, opened with Tab on a search that goes to the web
   const { answer, ask, close: closeAi } = useQuickAi();
@@ -91,6 +95,7 @@ export default function SpotlightPage() {
       setSelected(0);
       setLaunchError(null);
       setQuickOpen(false);
+      setInside(null);
       closeAi();
       loadRecent();
       loadRates();
@@ -99,14 +104,23 @@ export default function SpotlightPage() {
       setTimeout(focusInput, 60);
     });
     const offHiding = subscribe(EVENTS.spotlightHiding, () => setClosing(true));
+    // Create Snippet, All Snippets, New Download…, chosen in Spotlight: the page opens below the search field
+    const offSnippet = subscribe(EVENTS.openInside, (id) => {
+      setLaunchError(null);
+      setQuickOpen(false);
+      closeAi();
+      setInside(id);
+    });
     // every opening starts with an empty search box
     const offHidden = subscribe(EVENTS.spotlightHidden, () => {
       setRecent([]);
+      setInside(null);
       closeAi();
       reset();
     });
     return () => {
       offShown();
+      offSnippet();
       offHiding();
       offHidden();
     };
@@ -167,7 +181,11 @@ export default function SpotlightPage() {
   }, [query, shown, recent, calc, conversion, related, quickOpen]);
   // Quick AI's answer takes the place of the web search
   const asking = Boolean(answer);
-  const sections = useMemo(() => (asking ? withoutWeb(allSections) : allSections), [asking, allSections]);
+  const sections = useMemo(() => {
+    // a page opened inside takes the place of everything
+    if (inside) return [];
+    return asking ? withoutWeb(allSections) : allSections;
+  }, [asking, allSections, inside]);
   const items = useMemo(() => flatten(sections, expanded), [sections, expanded]);
 
   // new results start at the first item, showing its actions if it is an app
@@ -186,7 +204,7 @@ export default function SpotlightPage() {
 
   // an action row runs that action
   const current = items[selected]?.action ?? items[selected]?.result;
-  const noResults = !asking && !calc && !conversion && query.trim() && response && response.total === 0 && !loading;
+  const noResults = !asking && !inside && !calc && !conversion && query.trim() && response && response.total === 0 && !loading;
 
   const aiCount = settings?.ai?.connections?.length ?? 0;
   // Tab asks Quick AI where Enter would search the web
@@ -223,6 +241,13 @@ export default function SpotlightPage() {
 
   const onKeyDown = (e) => {
     const input = e.currentTarget;
+    // with a page open inside, the search field only leads to it or closes it
+    if (inside && ["Escape", "Enter", "Tab", "ArrowDown"].includes(e.key)) {
+      e.preventDefault();
+      if (e.key === "Escape") setInside(null);
+      else document.querySelector("[data-inside] input, [data-inside] [tabindex]")?.focus();
+      return;
+    }
     // Quick files' dropdown, while it is open, takes its keys first
     if (quickOpen && quickRef.current?.onKeyDown(e)) return;
     switch (e.key) {
@@ -293,7 +318,8 @@ export default function SpotlightPage() {
   const kind = query.trim() ? kindLabel(items[selected]) : null;
   // what Tab opens below, at the right of the search field; Esc closes the answer again
   let tab = null;
-  if (asking) tab = { cap: "Esc", label: "to close", open: true, onToggle: closeAi };
+  if (inside) tab = { cap: "Esc", label: "to close", open: true, onToggle: () => setInside(null) };
+  else if (asking) tab = { cap: "Esc", label: "to close", open: true, onToggle: closeAi };
   else if (aiOffered) tab = { label: "Quick AI", open: false, onToggle: toggleAi };
   else if (hasQuickFiles && !query.trim()) tab = { label: "Quick files", open: quickOpen, onToggle: () => setQuickOpen((isOpen) => !isOpen) };
   return (
@@ -310,6 +336,7 @@ export default function SpotlightPage() {
         animate={closing ? { opacity: 0, scale: 0.985, y: 0 } : { opacity: 1, scale: 1, y: 0 }}
         // the fade-out must end before the window hides (FADE_OUT, 120 ms, in window_manager.rs)
         transition={{ duration: closing ? 0.1 : 0.16, ease: EASE }}
+        data-menu-bounds
         className="w-full overflow-hidden rounded-[8px] border border-panel-border bg-panel shadow-panel"
       >
         <motion.div
@@ -328,11 +355,12 @@ export default function SpotlightPage() {
                 setLaunchError(null);
                 // the answer belongs to what was typed
                 closeAi();
+                setInside(null);
                 if (v.trim()) setQuickOpen(false);
               }}
               onKeyDown={onKeyDown}
               loading={loading}
-              suggestion={suggested}
+              suggestion={inside ? null : suggested}
               name={named}
               icon={suggestedIcon}
               kind={kind}
@@ -382,10 +410,33 @@ export default function SpotlightPage() {
             <AnimatePresence initial={false}>
               {answer && <AiPanel key="ai" ref={answerRef} answer={answer} onRetry={() => ask(answer.question)} />}
             </AnimatePresence>
+            <AnimatePresence initial={false}>
+              {inside && (
+                <motion.div
+                  key={inside}
+                  data-inside
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.1 }}
+                  className="border-t border-separator px-3.5 pt-3 pb-2"
+                >
+                  <InsidePanel
+                    id={inside}
+                    onError={setLaunchError}
+                    onClose={() => {
+                      setInside(null);
+                      focusInput();
+                    }}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
             <AnimatePresence initial={false}>{quickOpen && <QuickPanel key="quick" ref={quickRef} onError={setLaunchError} />}</AnimatePresence>
           </div>
         </motion.div>
       </motion.div>
+      {inside && <Toaster />}
     </div>
   );
 }

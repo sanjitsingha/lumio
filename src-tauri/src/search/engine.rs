@@ -80,9 +80,11 @@ impl SearchEngine {
         let inbuilt = INBUILT.iter().filter_map(|a| {
             Some(CommandEntry { result: self.inbuilt.resolve(a.id)?, keywords: a.keywords, category: None })
         });
-        let inbuilt_pages = INBUILT_ACTIONS
-            .iter()
-            .filter_map(|a| Some(CommandEntry { result: self.inbuilt.resolve(&a.local_id())?, keywords: &[], category: None }));
+        // listed with the apps on the Shortcut page, though Spotlight shows them as actions
+        let inbuilt_pages = INBUILT_ACTIONS.iter().filter_map(|a| {
+            let result = self.inbuilt.resolve(&a.local_id())?;
+            Some(CommandEntry { result: SearchResult { kind: ResultKind::App, ..result }, keywords: &[], category: None })
+        });
         quick.chain(pages).chain(apps).chain(inbuilt).chain(inbuilt_pages).collect()
     }
 
@@ -153,6 +155,22 @@ impl SearchEngine {
             elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
             suggestion,
             index,
+        }
+    }
+
+    /// Keeps a result among the recent items without running it: it opens inside Spotlight.
+    pub fn remember(&self, id: &str, query: &str, keep_history: bool) {
+        let Some((provider_id, local)) = split_id(id) else { return };
+        let Some(result) = self.providers.iter().find(|p| p.id() == provider_id).and_then(|p| p.resolve(local)) else { return };
+        if keep_history {
+            self.history.record(crate::storage::history::RecentItem {
+                id: id.to_string(),
+                kind: result.kind,
+                title: result.title,
+                subtitle: result.subtitle,
+                query: query.to_string(),
+                timestamp: now_secs(),
+            });
         }
     }
 
@@ -245,12 +263,29 @@ fn top_title(result: &SearchResult) -> &'static str {
 /// The best result first, then one section per kind in a fixed order so Tab
 /// navigation is predictable.
 pub fn group(mut ranked: Vec<SearchResult>) -> Vec<Section> {
+    // an app's own page that ranks above every application ("snippet": Create
+    // Snippet) puts the actions before the applications
+    let best = |kind: ResultKind| ranked.iter().filter(|r| r.kind == kind).map(|r| r.score).fold(f32::MIN, f32::max);
+    let page_first = ranked.iter().find(|r| r.kind == ResultKind::Action).is_some_and(|r| r.id.starts_with("lummo:"))
+        && best(ResultKind::Action) > best(ResultKind::App);
+    // an action that ranks first leads the Actions section, which comes first, rather than a top hit of its own
+    let action_first = ranked.first().is_some_and(|r| r.kind == ResultKind::Action);
+    let page_first = page_first || action_first;
     let mut sections = Vec::new();
-    if ranked.first().is_some_and(|r| r.score >= TOP_HIT_THRESHOLD) && ranked.len() > 1 {
+    if !action_first && ranked.first().is_some_and(|r| r.score >= TOP_HIT_THRESHOLD) && ranked.len() > 1 {
         let top = ranked.remove(0);
         sections.push(Section { id: "top", title: top_title(&top), results: vec![top] });
     }
-    for kind in SECTION_ORDER {
+    let mut order = SECTION_ORDER.to_vec();
+    if page_first {
+        if let (Some(apps), Some(actions)) = (
+            order.iter().position(|k| *k == ResultKind::App),
+            order.iter().position(|k| *k == ResultKind::Action),
+        ) {
+            order.swap(apps, actions);
+        }
+    }
+    for kind in order {
         let (id, title) = kind.section();
         let results: Vec<SearchResult> = ranked.iter().filter(|r| r.kind == kind).cloned().collect();
         if !results.is_empty() {
@@ -324,20 +359,42 @@ mod tests {
     }
 
     #[test]
-    fn focus_is_an_application() {
+    fn an_apps_own_pages_come_before_the_app() {
         let dir = tempfile::tempdir().unwrap();
         let engine = engine(dir.path());
-        let id = "lummo:focus".to_string();
-        assert_eq!(found(&engine, "focus", &CommandSettings::default()).first(), Some(&id));
+        let found = found(&engine, "snippet", &CommandSettings::default());
+        let at = |id: &str| found.iter().position(|f| f == id);
+        assert!(at("lummo:supersnippet/new") < at("lummo:supersnippet"), "{found:?}");
+        let settings = SpotlightSettings { web_search: false, ..Default::default() };
+        let sections = engine.search("snippet", &settings, &CommandSettings::default(), &[], 1).sections;
+        let titles: Vec<&str> = sections.iter().map(|s| s.title).collect();
+        let (actions, apps) = (titles.iter().position(|t| *t == "Actions"), titles.iter().position(|t| *t == "Applications"));
+        assert!(actions.is_some() && (apps.is_none() || actions < apps), "{titles:?}");
+        // one section of actions, the best of them first, and no top hit beside it
+        assert_eq!(titles.iter().filter(|t| **t == "Action" || **t == "Actions").count(), 1, "{titles:?}");
+        assert_eq!(sections[0].results[0].id, "lummo:supersnippet/new");
+        // the Shortcut page lists them with the apps
+        assert!(engine.commands().iter().any(|c| c.result.id == "lummo:supersnippet/new" && c.result.kind == ResultKind::App));
+    }
+
+    #[test]
+    fn an_app_of_lummo_is_an_application() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path());
+        // Focus is hidden for now
+        assert!(!found(&engine, "focus", &CommandSettings::default()).contains(&"lummo:focus".to_string()));
+        assert!(engine.commands().iter().all(|c| c.result.id != "lummo:focus"));
+        let id = "lummo:autoquit".to_string();
+        assert_eq!(found(&engine, "auto quit", &CommandSettings::default()).first(), Some(&id));
         assert!(engine.commands().iter().any(|c| c.result.id == id && c.result.kind == ResultKind::App));
         // it can be turned off, and has its place in the recent items
         let off = CommandSettings { disabled: vec![id.clone()], ..Default::default() };
-        assert!(!found(&engine, "focus", &off).contains(&id));
-        engine.execute(&id, ExecuteMode::Open, "foc", true).unwrap();
+        assert!(!found(&engine, "auto quit", &off).contains(&id));
+        engine.execute(&id, ExecuteMode::Open, "auto", true).unwrap();
         assert_eq!(engine.recent(3, &CommandSettings::default(), &[])[0].id, id);
         // as an application, it goes with them
         let settings = SpotlightSettings { search_applications: false, web_search: false, ..Default::default() };
-        let response = engine.search("focus", &settings, &CommandSettings::default(), &[], 1);
+        let response = engine.search("auto quit", &settings, &CommandSettings::default(), &[], 1);
         assert!(response.sections.iter().flat_map(|s| &s.results).all(|r| r.id != id));
     }
 

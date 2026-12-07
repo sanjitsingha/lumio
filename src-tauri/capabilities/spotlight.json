@@ -1,8 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "spotlight",
-  "description": "Search window: query, open results, read appearance, list and copy recent screenshots and clipboard history. No settings or other filesystem access.",
-  "windows": ["spotlight"],
+  "description": "Search window: query, open results, read appearance, list and copy recent screenshots and clipboard history, and the pages of Lummo's apps it opens inside (Super Snippet, Download Any, Auto Quit).",
+  "windows": [
+    "spotlight"
+  ],
   "permissions": [
     "core:event:default",
     "core:app:allow-version",
@@ -25,6 +27,28 @@
     "allow-cancel-ai",
     "allow-open-ai-source",
     "allow-get-platform-info",
+    "allow-check-snippet",
+    "allow-save-snippet",
+    "allow-preview-snippet",
+    "allow-update-settings",
+    "allow-get-commands",
+    "allow-get-installed-applications",
+    "allow-get-auto-quit-status",
+    "allow-get-download-any",
+    "allow-set-up-download-any",
+    "allow-take-download-link",
+    "allow-start-download",
+    "allow-cancel-download",
+    "allow-clear-download",
+    "allow-reveal-download",
+    "allow-delete-download",
+    "allow-open-download",
+    "allow-get-snippets",
+    "allow-delete-snippet",
+    "allow-pin-snippet",
+    "allow-duplicate-snippet",
+    "allow-copy-snippet",
+    "allow-look-up-video",
     "allow-get-system-appearance"
   ]
 }

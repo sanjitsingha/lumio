@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CircleHelp, Settings as Gear } from "lucide-react";
+import { Checkbox } from "../common/controls";
+import { useSettings, useUpdateSettings } from "../../hooks/useSettings";
 import { MenuButton } from "../common/Menu";
 import { cx } from "../../utils/cx";
 
@@ -83,5 +85,81 @@ export function PageMenu({ label, entries }) {
       </MenuButton>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * Uninstall, at the window's bottom right of an app's page, just before its
+ * help button. It asks first, and whether to erase the app's data too
+ * (`erase`, which says what that is, and `onErase`, which does it); kept, the
+ * data is there again once Addons installs the app again.
+ */
+export function UninstallApp({ app, name, erase, onErase }) {
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  const [asking, setAsking] = useState(false);
+  const [erasing, setErasing] = useState(false);
+  const cancel = useRef(null);
+  useEffect(() => {
+    if (asking) cancel.current?.focus();
+  }, [asking]);
+  const uninstall = async () => {
+    setAsking(false);
+    if (erasing) await onErase?.();
+    const removed = settings?.addons?.removed ?? [];
+    update({ addons: { removed: [...removed.filter((r) => r !== app), app] } });
+  };
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setErasing(false);
+          setAsking(true);
+        }}
+        className="fixed right-[52px] bottom-3 z-40 flex h-[30px] items-center rounded-[7px] px-2.5 text-[12.5px] text-secondary hover:text-danger"
+      >
+        Uninstall
+      </button>
+      {asking &&
+        createPortal(
+          <div
+            onMouseDown={(e) => e.target === e.currentTarget && setAsking(false)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                setAsking(false);
+              }
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-6"
+          >
+            <div role="alertdialog" aria-modal="true" aria-label={`Uninstall ${name}`} className="w-[360px] rounded-[10px] border-[0.5px] border-separator-strong bg-raised p-5 shadow-panel">
+              <h2 className="text-[14px] font-semibold text-label">Uninstall {name}?</h2>
+              <p className="mt-1.5 text-[12.5px] leading-[18px] text-secondary">
+                {name} leaves Lummo: the sidebar, Spotlight and its shortcuts. Install it again from Addons.
+              </p>
+              <label className="mt-4 flex cursor-default items-start gap-2.5">
+                <span className="mt-[1px]">
+                  <Checkbox checked={erasing} onChange={setErasing} label={`Erase ${erase}`} />
+                </span>
+                <span className="text-[12.5px] leading-[18px] text-label">
+                  Erase {erase} too
+                  <span className="block text-[11.5px] text-secondary">{erasing ? "It cannot be brought back." : `Kept, ${erase} come back when you install it again.`}</span>
+                </span>
+              </label>
+              <div className="mt-5 flex justify-end gap-2">
+                <button ref={cancel} type="button" onClick={() => setAsking(false)} className="h-[28px] rounded-[6px] bg-fill-strong px-3.5 text-[12.5px] text-label hover:bg-white/[0.16]">
+                  Cancel
+                </button>
+                <button type="button" onClick={uninstall} className="h-[28px] rounded-[6px] bg-danger px-3.5 text-[12.5px] font-medium text-white hover:brightness-110">
+                  Uninstall
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }

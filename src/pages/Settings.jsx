@@ -52,6 +52,9 @@ export default function SettingsPage() {
 
   if (!settings) return null;
 
+  // an uninstalled app leaves the sidebar, and its page gives way to Addons
+  const removed = settings.addons?.removed ?? [];
+  const shownPane = removed.includes(pane) ? "addons" : pane;
   const content = {
     general: <GeneralPane />,
     spotlight: <SpotlightPane />,
@@ -65,14 +68,14 @@ export default function SettingsPage() {
     supersnippet: <SuperSnippetPane openAt={request.pane === "supersnippet" ? request : null} />,
     notch: <NotchPane />,
     about: <About updates={updates} />,
-  }[pane];
+  }[shownPane];
   // the notch exists only in some builds
-  const panes = PANES.filter((p) => p.id !== "notch" || platform?.notchAvailable);
+  const panes = PANES.filter((p) => (p.id !== "notch" || platform?.notchAvailable) && !removed.includes(p.id));
 
   return (
     <div className="flex h-full">
       <Sidebar
-        active={pane}
+        active={shownPane}
         onSelect={setPane}
         panes={panes}
       />
@@ -93,7 +96,7 @@ export default function SettingsPage() {
           )}
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={pane}
+              key={shownPane}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}

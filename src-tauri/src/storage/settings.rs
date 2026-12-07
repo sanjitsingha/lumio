@@ -27,6 +27,7 @@ pub struct Settings {
     pub appearance: AppearanceSettings,
     pub super_snippet: SuperSnippetSettings,
     pub download_any: DownloadAnySettings,
+    pub addons: AddonsSettings,
     pub notch: NotchSettings,
     pub ai: AiSettings,
     pub auto_quit: AutoQuitSettings,
@@ -39,7 +40,7 @@ pub struct Settings {
 
 /// The sections `Settings` reads; any other top-level key is kept in `unknown`.
 const SECTIONS: &[&str] = &[
-    "schemaVersion", "general", "spotlight", "shortcuts", "commands", "capsLock", "appearance", "superSnippet", "downloadAny", "notch", "ai",
+    "schemaVersion", "general", "spotlight", "shortcuts", "commands", "capsLock", "appearance", "superSnippet", "downloadAny", "addons", "notch", "ai",
     "autoQuit",
 ];
 
@@ -55,6 +56,7 @@ impl Default for Settings {
             appearance: AppearanceSettings::default(),
             super_snippet: SuperSnippetSettings::default(),
             download_any: DownloadAnySettings::default(),
+            addons: AddonsSettings::default(),
             notch: NotchSettings::default(),
             ai: AiSettings::default(),
             auto_quit: AutoQuitSettings::default(),
@@ -373,6 +375,29 @@ pub struct AppearanceSettings {
     pub text_size: TextSize,
 }
 
+/// The apps of Lummo that can be removed (Addons installs them again).
+pub const ADDONS: &[&str] = &["autoquit", "downloadany", "supersnippet"];
+
+/// The apps removed from Lummo: they leave the sidebar and Spotlight and stop
+/// working; what they kept (rules, snippets, downloads) waits for a reinstall.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AddonsSettings {
+    pub removed: Vec<String>,
+}
+
+impl AddonsSettings {
+    pub fn is_removed(&self, app: &str) -> bool {
+        self.removed.iter().any(|r| r == app)
+    }
+
+    /// Only apps that can be removed, each once.
+    fn sanitize(&mut self) {
+        let mut seen = HashSet::new();
+        self.removed.retain(|r| ADDONS.contains(&r.as_str()) && seen.insert(r.clone()));
+    }
+}
+
 /// Download Any (Settings → Download Any); its folder is kept with its downloads.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -536,6 +561,7 @@ impl Settings {
         settings.appearance = section(obj, "appearance", &mut warnings);
         settings.super_snippet = section(obj, "superSnippet", &mut warnings);
         settings.download_any = section(obj, "downloadAny", &mut warnings);
+        settings.addons = section(obj, "addons", &mut warnings);
         settings.notch = section(obj, "notch", &mut warnings);
         settings.ai = section(obj, "ai", &mut warnings);
         settings.auto_quit = section(obj, "autoQuit", &mut warnings);
@@ -612,6 +638,7 @@ impl Settings {
         self.appearance.theme = AppearanceMode::Dark;
 
         self.auto_quit.sanitize();
+        self.addons.sanitize();
         self.commands.sanitize();
         fixes.extend(self.shortcuts.sanitize());
         self.schema_version = SCHEMA_VERSION;
@@ -621,7 +648,11 @@ impl Settings {
     /// The applications that are part of Lummo and turned off on their pages:
     /// Spotlight neither finds nor opens them (a pasted link's result included).
     pub fn inbuilt_off(&self) -> Vec<&'static str> {
-        let mut off = Vec::new();
+        let mut off: Vec<&'static str> = ADDONS.iter().filter(|a| self.addons.is_removed(a)).map(|a| match *a {
+            "supersnippet" => "lummo:supersnippet",
+            "downloadany" => "lummo:downloadany",
+            _ => "lummo:autoquit",
+        }).collect();
         if !self.super_snippet.enabled {
             off.push("lummo:supersnippet");
         }
@@ -1062,6 +1093,14 @@ mod tests {
         assert_eq!(next.caps_lock.size, 64);
         assert_eq!(next.caps_lock.opacity, current.caps_lock.opacity);
         assert_eq!(next.appearance.theme, AppearanceMode::Dark);
+    }
+
+    #[test]
+    fn a_removed_app_is_off_everywhere_and_only_real_apps_are_removed() {
+        let s = apply_patch(&Settings::default(), &json!({ "addons": { "removed": ["autoquit", "nope", "autoquit", "supersnippet"] } })).unwrap();
+        assert_eq!(s.addons.removed, ["autoquit", "supersnippet"]);
+        let off = s.inbuilt_off();
+        assert!(off.contains(&"lummo:autoquit") && off.contains(&"lummo:supersnippet") && !off.contains(&"lummo:downloadany"));
     }
 
     #[test]

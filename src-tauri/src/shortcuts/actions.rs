@@ -51,7 +51,7 @@ fn default_spotlight_shortcut() -> &'static str {
 static COMMANDS: LazyLock<Vec<SlotInfo>> = LazyLock::new(|| {
     let quick = actions::all().map(|a| (format!("action:{}", a.id), a.title));
     let pages = PAGES.iter().map(|p| (format!("setting:{}", p.id), p.title_here()));
-    let inbuilt = INBUILT.iter().map(|a| (format!("lummo:{}", a.id), a.name));
+    let inbuilt = INBUILT.iter().filter(|a| a.shown).map(|a| (format!("lummo:{}", a.id), a.name));
     let inbuilt_pages = INBUILT_ACTIONS.iter().map(|a| (format!("lummo:{}", a.local_id()), a.name));
     quick
         .chain(pages)
@@ -130,8 +130,10 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), count);
         assert!(is_command("action:calculator") && is_command("setting:wifi") && !is_command("spotlight.toggle"));
-        assert!(is_command("lummo:focus") && !is_command("lummo:nope"));
-        assert_eq!(slot("lummo:focus").map(|s| s.label), Some("Focus"));
+        assert!(is_command("lummo:autoquit") && !is_command("lummo:nope"));
+        assert_eq!(slot("lummo:autoquit").map(|s| s.label), Some("Auto Quit"));
+        // hidden for now
+        assert!(!is_command("lummo:focus"));
         for slot in SLOTS.iter() {
             if let Some(d) = slot.default {
                 let accel: Accelerator = d.parse().unwrap();

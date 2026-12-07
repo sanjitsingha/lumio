@@ -11,6 +11,8 @@ use crate::storage::settings::SpotlightSettings;
 
 pub struct InbuiltApp {
     pub id: &'static str,
+    /// False hides it for now: Spotlight and the Shortcut page leave it out.
+    pub shown: bool,
     pub name: &'static str,
     pub description: &'static str,
     pub keywords: &'static [&'static str],
@@ -25,12 +27,14 @@ pub const AUTO_QUIT: &str = "autoquit";
 pub static INBUILT: &[InbuiltApp] = &[
     InbuiltApp {
         id: FOCUS,
+        shown: false,
         name: "Focus",
         description: "Focus Timer",
         keywords: &["focus timer", "timer", "pomodoro", "countdown", "focus session", "deep work", "concentrate", "study timer"],
     },
     InbuiltApp {
         id: DOWNLOAD_ANY,
+        shown: true,
         name: "Download Any",
         description: "YouTube Downloader",
         keywords: &[
@@ -45,12 +49,14 @@ pub static INBUILT: &[InbuiltApp] = &[
     },
     InbuiltApp {
         id: SUPER_SNIPPET,
+        shown: true,
         name: "Super Snippet",
         description: "Text Expander",
         keywords: &["snippets", "text expander", "text replacement", "templates", "canned responses", "autotext"],
     },
     InbuiltApp {
         id: AUTO_QUIT,
+        shown: true,
         name: "Auto Quit",
         description: "Quit Apps Automatically",
         keywords: &["quit apps", "close apps", "auto close", "app timer"],
@@ -119,12 +125,12 @@ impl InbuiltProvider {
         }
     }
 
-    /// One of the apps' pages, as a command: "Create Snippet" in Super Snippet.
+    /// One of the apps' pages, as an action: "Create Snippet" in Super Snippet.
     fn action_result(&self, action: &InbuiltAction, score: f32) -> SearchResult {
         let app = find(action.app).expect("an action's app is part of Lummo");
         SearchResult {
             id: format!("lummo:{}", action.local_id()),
-            kind: ResultKind::App,
+            kind: ResultKind::Action,
             title: action.name.into(),
             subtitle: app.name.into(),
             icon: ResultIcon::Inbuilt { name: action.app },
@@ -157,7 +163,7 @@ fn video(local_id: &str) -> Option<&str> {
 }
 
 fn find(local_id: &str) -> Option<&'static InbuiltApp> {
-    INBUILT.iter().find(|app| app.id == local_id)
+    INBUILT.iter().find(|app| app.id == local_id && app.shown)
 }
 
 impl SearchProvider for InbuiltProvider {
@@ -174,7 +180,7 @@ impl SearchProvider for InbuiltProvider {
             out.push(self.video_result(&video, LINK_SCORE));
             return;
         }
-        for app in INBUILT {
+        for app in INBUILT.iter().filter(|a| a.shown) {
             let name = ctx.query.score(&fold(app.name), true);
             let keyword = app
                 .keywords
@@ -188,9 +194,9 @@ impl SearchProvider for InbuiltProvider {
             }
         }
         for action in INBUILT_ACTIONS {
-            // a little below the apps themselves
+            // above the app itself: "snippet" is most likely to make one
             if let Some(score) = ctx.query.score(&fold(action.name), true) {
-                out.push(self.action_result(action, (score * 9 / 10) as f32));
+                out.push(self.action_result(action, (score * 11 / 10) as f32));
             }
         }
     }
@@ -198,7 +204,7 @@ impl SearchProvider for InbuiltProvider {
     fn execute(&self, local_id: &str, _mode: ExecuteMode) -> AppResult<ExecutedItem> {
         if let Some(action) = find_action(local_id) {
             (self.open)(action.app, None, Some(action.view));
-            return Ok(ExecutedItem { kind: ResultKind::App, title: action.name.into(), subtitle: find(action.app).map(|a| a.name).unwrap_or("").into() });
+            return Ok(ExecutedItem { kind: ResultKind::Action, title: action.name.into(), subtitle: find(action.app).map(|a| a.name).unwrap_or("").into() });
         }
         if let Some(video) = video(local_id) {
             (self.open)(DOWNLOAD_ANY, Some(video), None);
@@ -246,13 +252,12 @@ mod tests {
     }
 
     #[test]
-    fn focus_is_found_like_an_application() {
-        for raw in ["focus", "Foc", "fcous", "timer", "pomodoro", "focus timer", "countdown"] {
-            let found = found(raw);
-            // the app first, its pages after it
-            assert!(!found.is_empty(), "{raw}");
-            assert_eq!((found[0].id.as_str(), found[0].kind, found[0].subtitle.as_str()), ("lummo:focus", ResultKind::App, "Focus Timer"));
+    fn focus_is_hidden_for_now() {
+        for raw in ["focus", "Foc", "timer", "pomodoro", "focus timer", "countdown"] {
+            assert!(found(raw).iter().all(|r| r.id != "lummo:focus"), "{raw}");
         }
+        let (provider, _) = provider(None);
+        assert!(provider.resolve(FOCUS).is_none());
         for raw in ["chrome", "files", "time in dubai", "z"] {
             assert!(found(raw).is_empty(), "{raw}");
         }
@@ -280,13 +285,13 @@ mod tests {
 
     #[test]
     fn it_opens_and_says_how_it_is() {
-        let (provider, opened) = provider(Some("18 min left"));
-        assert_eq!(provider.resolve(FOCUS).unwrap().subtitle, "18 min left");
+        let (provider, opened) = provider(Some("2 apps"));
+        assert_eq!(provider.resolve(AUTO_QUIT).unwrap().subtitle, "2 apps");
         assert!(provider.resolve("nope").is_none());
-        let item = provider.execute(FOCUS, ExecuteMode::Open).unwrap();
-        assert_eq!((item.title.as_str(), item.kind), ("Focus", ResultKind::App));
+        let item = provider.execute(AUTO_QUIT, ExecuteMode::Open).unwrap();
+        assert_eq!((item.title.as_str(), item.kind), ("Auto Quit", ResultKind::App));
         assert!(provider.execute("nope", ExecuteMode::Open).is_err());
-        assert_eq!(*opened.lock().unwrap(), [(FOCUS, None)]);
+        assert_eq!(*opened.lock().unwrap(), [(AUTO_QUIT, None)]);
     }
 
     #[test]

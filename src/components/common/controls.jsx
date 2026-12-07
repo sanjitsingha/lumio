@@ -112,8 +112,10 @@ export function placeMenu(anchor, menu) {
   const box = anchor.getBoundingClientRect();
   const width = Math.max(menu.offsetWidth, box.width);
   const height = menu.offsetHeight;
-  const below = window.innerHeight - box.bottom - MENU_GAP - MENU_EDGE;
-  const above = box.top - MENU_GAP - MENU_EDGE;
+  // in Spotlight, its panel: past it, clicks go through to the window behind
+  const bounds = anchor.closest("[data-menu-bounds]")?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+  const below = bounds.bottom - box.bottom - MENU_GAP - MENU_EDGE;
+  const above = box.top - bounds.top - MENU_GAP - MENU_EDGE;
   const down = height <= below || below >= above;
   const maxHeight = Math.min(height, down ? below : above);
   return {
@@ -404,7 +406,8 @@ export function Input({ value, onChange, placeholder, type = "text", disabled = 
       onChange={(e) => onChange(e.target.value)}
       style={{ width }}
       className={cx(
-        "rounded-[4px] bg-surface px-2.5 py-[4px] text-[12.5px] text-label shadow-control outline-none dark:bg-raised placeholder:text-tertiary",
+        // the same box as Super Snippet's fields: a thin light gray border
+        "rounded-[5px] border border-separator-strong bg-surface focus:border-white/35 focus-within:border-white/35 px-2.5 py-[5px] text-[13px] text-label outline-none placeholder:text-tertiary dark:bg-raised",
         disabled && "opacity-40",
       )}
     />

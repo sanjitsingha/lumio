@@ -7,6 +7,7 @@ export const EVENTS = {
   spotlightHiding: "lummo://spotlight-hiding",
   spotlightHidden: "lummo://spotlight-hidden",
   navigate: "lummo://navigate",
+  openInside: "lummo://open-inside",
   appearanceChanged: "lummo://appearance-changed",
   updateStatus: "lummo://update-status",
   notice: "lummo://notice",

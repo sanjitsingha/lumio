@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
-import { ArrowLeft, ChevronRight, Clock, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, Clock, Plus, X } from "lucide-react";
 import { Group, Select, ToggleRow, placeMenu } from "../../common/controls";
 import { PANES, PaneIcon } from "../Sidebar";
 import { ResultIcon } from "../../spotlight/ResultIcon";
+import { MenuButton } from "../../common/Menu";
 import { AppShortcuts } from "../CommandGroups";
+import { PageHelp, UninstallApp } from "../PageMenu";
 import { useSettings, useUpdateSettings } from "../../../hooks/useSettings";
 import { api } from "../../../services/tauri";
 import { DEFAULT_RULE, HOUR_OPTIONS, appStatus, clockName, durationOptions, minuteOptions } from "../../../utils/autoQuit";
@@ -18,6 +20,17 @@ const WHEN = [
   { value: "at", label: "At" },
 ];
 const STATUS_EVERY_MS = 5000;
+/** Menu entries' icons by app, so each stays the same component from one render to the next. */
+const appIcons = new WeakMap();
+/** A menu entry's icon (`Menu` draws it as a component): the app's own, as Spotlight shows it. */
+const appIcon = (app) => {
+  if (!appIcons.has(app)) {
+    appIcons.set(app, function AppIcon() {
+      return <ResultIcon icon={app.icon} size={16} />;
+    });
+  }
+  return appIcons.get(app);
+};
 /** Which of Auto Quit's pages shows, kept while other pages are shown. */
 let keptView = null;
 const pane = PANES.find((p) => p.id === "autoquit");
@@ -28,6 +41,7 @@ function Header() {
     <div className="flex flex-col items-center pt-8 pb-8 text-center">
       <PaneIcon icon={pane.icon} size={96} />
       <h1 className="mt-3 text-[22px] font-semibold tracking-[-0.01em] text-label">{pane.label}</h1>
+      <p className="mt-1 text-[12px] text-secondary">Auto Quit closes the apps you choose when you are done with them, so they do not stay open in the background.</p>
     </div>
   );
 }
@@ -305,103 +319,28 @@ function RuleRow({ rule, app, status, now, onChange, onRemove }) {
   );
 }
 
-/** Installed apps to choose from, in a popup over the page, with a search field. */
-function AppPicker({ apps, onPick, onClose }) {
-  const [query, setQuery] = useState("");
-  const input = useRef(null);
-  useEffect(() => input.current?.focus(), []);
-  // each word typed starts a word of the name
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = (apps ?? []).filter((a) => {
-    const parts = a.name.toLowerCase().split(/[\s\-_.]+/);
-    return words.every((w) => parts.some((part) => part.startsWith(w)));
-  });
-  return createPortal(
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.12 }}
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-      onKeyDown={(e) => e.key === "Escape" && onClose()}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-6"
-    >
-      <motion.div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Add App"
-        initial={{ scale: 0.97 }}
-        animate={{ scale: 1 }}
-        transition={{ duration: 0.12 }}
-        className="flex max-h-full w-[420px] flex-col overflow-hidden rounded-[10px] border-[0.5px] border-separator-strong bg-raised shadow-panel"
-      >
-        <div className="flex items-center justify-between px-4 pt-4 pb-3">
-          <h2 className="text-[14px] font-semibold text-label">Add App</h2>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="flex size-[26px] items-center justify-center rounded-[5px] bg-fill text-label hover:bg-fill-strong"
-          >
-            <X size={14} strokeWidth={2.25} />
-          </button>
-        </div>
-        <div className="px-4 pb-3">
-          <div className="flex h-[30px] items-center gap-1.5 rounded-[6px] bg-fill px-2.5 text-secondary focus-within:ring-1 focus-within:ring-white/35">
-            <Search size={13} aria-hidden className="shrink-0" />
-            <input
-              ref={input}
-              aria-label="Search apps"
-              placeholder="Search apps"
-              value={query}
-              spellCheck={false}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && shown[0] && onPick(shown[0])}
-              className="min-w-0 flex-1 bg-transparent text-[12.5px] text-label outline-none placeholder:text-tertiary"
-            />
-          </div>
-        </div>
-        <div role="listbox" aria-label="Apps" className="scroll-area h-[340px] max-h-[60vh] border-t-[0.5px] border-separator py-1">
-          {apps === null ? null : shown.length === 0 ? (
-            <div className="px-4 py-3 text-[12px] text-secondary">{apps.length ? "No app has that name" : "Every app is already added"}</div>
-          ) : (
-            shown.map((app) => (
-              <button
-                key={app.key}
-                type="button"
-                role="option"
-                aria-selected={false}
-                onClick={() => onPick(app)}
-                className="flex h-[38px] w-full items-center gap-2.5 px-4 text-left hover:bg-fill-strong"
-              >
-                <ResultIcon icon={app.icon} size={22} />
-                <span className="truncate text-[13px] text-label">{app.name}</span>
-              </button>
-            ))
-          )}
-        </div>
-      </motion.div>
-    </motion.div>,
-    document.body,
-  );
-}
 
 /**
  * Auto Quit: apps that Lummo quits when they were not used, or were open,
  * for the time chosen for each.
  */
-export default function AutoQuitPane({ openAt = null }) {
+/** `inside` shows only Apps to Quit, inside Spotlight, whose way back (`onClose`) is to the search. */
+export default function AutoQuitPane({ openAt = null, inside = false, onClose }) {
   const settings = useSettings();
   const update = useUpdateSettings();
   const rules = useMemo(() => settings?.autoQuit?.rules ?? [], [settings]);
-  const [apps, reloadApps] = useApps();
+  const [apps] = useApps();
   const { status, now } = useStatus(rules);
-  const [picking, setPicking] = useState(false);
   const byKey = useMemo(() => new Map((apps ?? []).map((a) => [a.key, a])), [apps]);
   const save = (next) => update({ autoQuit: { rules: next } });
   const enabled = settings?.autoQuit?.enabled ?? true;
   // the main page or the apps' page, kept while other pages are shown
-  const [view, setViewNow] = useState(keptView);
+  const [view, setViewNow] = useState(inside ? "apps" : keptView);
   const setView = (next) => {
+    if (inside) {
+      if (next === null) onClose?.();
+      return;
+    }
     keptView = next;
     setViewNow(next);
   };
@@ -423,6 +362,15 @@ export default function AutoQuitPane({ openAt = null }) {
   }
 
   const left = apps?.filter((a) => !rules.some((r) => r.app === a.key)) ?? null;
+  // Spotlight has no room for the help button in its corner
+  const help = inside ? null : (
+    <>
+      <UninstallApp app="autoquit" name="Auto Quit" erase="its apps and rules" onErase={() => update({ autoQuit: { rules: [] } })} />
+      <PageHelp label="Auto Quit Help">
+        <Help />
+      </PageHelp>
+    </>
+  );
   const home = (
     <div>
       <Header />
@@ -452,6 +400,7 @@ export default function AutoQuitPane({ openAt = null }) {
           { id: "lummo:autoquit/apps", title: "Apps to Quit" },
         ]}
       />
+      {help}
     </div>
   );
 
@@ -460,28 +409,35 @@ export default function AutoQuitPane({ openAt = null }) {
   return (
     <div>
       <div className="mb-5 flex items-center gap-2 pt-1">
-        <button
-          type="button"
-          onClick={() => setView(null)}
-          aria-label="Back to Auto Quit"
-          title="Back"
-          className="flex h-[28px] w-[28px] items-center justify-center rounded-[6px] text-secondary hover:bg-fill-strong hover:text-label"
-        >
-          <ArrowLeft size={16} aria-hidden />
-        </button>
+        {/* opened straight from Spotlight, it has nowhere to go back to */}
+        {!inside && (
+          <button
+            type="button"
+            onClick={() => setView(null)}
+            aria-label="Back to Auto Quit"
+            title="Back"
+            className="flex h-[28px] w-[28px] items-center justify-center rounded-[6px] text-secondary hover:bg-fill-strong hover:text-label"
+          >
+            <ArrowLeft size={16} aria-hidden />
+          </button>
+        )}
         <h2 className="text-[15px] font-semibold text-label">Apps to Quit</h2>
-        <button
-          type="button"
-          onClick={() => {
-            // apps installed since the page opened are offered too
-            reloadApps();
-            setPicking(true);
-          }}
-          className="ml-auto flex h-[30px] items-center gap-1.5 rounded-[7px] px-3 text-[12.5px] font-medium text-accent hover:bg-fill-strong"
-        >
-          <Plus size={14} strokeWidth={2.25} aria-hidden />
-          Add App
-        </button>
+        <span className="ml-auto">
+          <MenuButton
+            label="Add App"
+            menuLabel="Installed applications"
+            align="end"
+            entries={(left ?? []).map((app) => ({
+              label: app.name,
+              icon: appIcon(app),
+              onSelect: () => save([...rules, { app: app.key, ...DEFAULT_RULE }]),
+            }))}
+            className="inline-flex h-[28px] items-center gap-1.5 rounded-[7px] bg-fill-strong px-2.5 text-[12.5px] text-label hover:bg-fill"
+          >
+            <Plus size={13} aria-hidden />
+            Add App
+          </MenuButton>
+        </span>
       </div>
       <Group>
         {rules.length === 0 && (
@@ -501,20 +457,37 @@ export default function AutoQuitPane({ openAt = null }) {
           />
         ))}
       </Group>
-      {picking && (
-        <AppPicker
-          apps={left}
-          onClose={() => setPicking(false)}
-          onPick={(app) => {
-            save([...rules, { app: app.key, ...DEFAULT_RULE }]);
-            setPicking(false);
-          }}
-        />
-      )}
       {!enabled && <p className="mb-3 px-1 text-[12px] text-secondary">Auto Quit is turned off: these rules wait until it is on again.</p>}
       <p className="-mt-3 px-1 text-[11.5px] leading-[16px] font-light text-secondary">
         Lummo waits until you leave an app before it quits it for not being used or being open too long; when you are away, or at the time you set, it quits it right then. It asks the app to quit, as logging out does, so an app that keeps unsaved work only in memory may lose it.
       </p>
+      {help}
     </div>
+  );
+}
+
+/** What the help button at the bottom right tells. */
+function Help() {
+  const ways = [
+    ["Not used for", "after you have not used the app for that long"],
+    ["Open for", "once the app has been open that long"],
+    ["When away for", "when you have not touched the keyboard or mouse for that long"],
+    ["At", "at a time of day, once a day"],
+  ];
+  return (
+    <>
+      <h2 className="text-[13px] font-semibold text-label">Auto Quit</h2>
+      <p className="mt-1 text-[12px] leading-[16px] text-secondary">
+        Add an app in Apps to Quit and choose when Lummo should quit it. It never quits an app you are using, except when you are away or at the time you set.
+      </p>
+      <dl className="mt-3 flex flex-col gap-1.5">
+        {ways.map(([when, what]) => (
+          <div key={when} className="text-[12px] leading-[16px]">
+            <dt className="inline text-label">{when}</dt>
+            <dd className="inline text-secondary">: {what}.</dd>
+          </div>
+        ))}
+      </dl>
+    </>
   );
 }

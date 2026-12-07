@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, ChevronRight, Download, FolderOpen, LoaderCircle, Play, Search, Trash2, X } from "lucide-react";
 import { Button, Group, Row, Select, ToggleRow } from "../../common/controls";
 import { PANES, PaneIcon } from "../Sidebar";
-import { PageHelp } from "../PageMenu";
+import { PageHelp, UninstallApp } from "../PageMenu";
 import { AppShortcuts } from "../CommandGroups";
 import { useSettings, useUpdateSettings } from "../../../hooks/useSettings";
 import { useDownloadAny } from "../../../hooks/useDownloadAny";
@@ -16,7 +16,7 @@ import { cx } from "../../../utils/cx";
 const pane = PANES.find((p) => p.id === "downloadany");
 /** The same box as Super Snippet's fields: a thin light gray border. */
 const FIELD =
-  "h-[30px] rounded-[5px] border border-separator-strong bg-surface text-[13px] text-label outline-none placeholder:text-tertiary dark:bg-raised";
+  "h-[30px] rounded-[5px] border border-separator-strong bg-surface focus:border-white/35 focus-within:border-white/35 text-[13px] text-label outline-none placeholder:text-tertiary dark:bg-raised";
 /** The dropdowns' buttons: no background, gray under the pointer (not when there is only one choice). */
 const SELECT = "h-[26px] justify-between rounded-[5px] px-2.5 enabled:hover:bg-fill-strong";
 /** The link and the video found for it, kept while other pages are shown. */
@@ -36,6 +36,7 @@ function Header() {
 function SubHeader({ title, onBack, children }) {
   return (
     <div className="mb-5 flex items-center gap-2 pt-1">
+      {onBack && (
       <button
         type="button"
         onClick={onBack}
@@ -45,6 +46,7 @@ function SubHeader({ title, onBack, children }) {
       >
         <ArrowLeft size={16} aria-hidden />
       </button>
+      )}
       <h2 className="text-[15px] font-semibold text-label">{title}</h2>
       {children}
     </div>
@@ -54,7 +56,7 @@ function SubHeader({ title, onBack, children }) {
 /** A search box like Super Snippet's, from the title to the end of the header. */
 function SearchBox({ value, onChange, label }) {
   return (
-    <div className="ml-20 flex min-w-0 flex-1 items-center gap-1.5 rounded-[5px] border border-separator-strong bg-surface px-2.5 py-[5px] text-secondary dark:bg-raised">
+    <div className="ml-20 flex min-w-0 flex-1 items-center gap-1.5 rounded-[5px] border border-separator-strong bg-surface focus:border-white/35 focus-within:border-white/35 px-2.5 py-[5px] text-secondary dark:bg-raised">
       <Search size={13} aria-hidden className="shrink-0" />
       <input
         aria-label={label}
@@ -394,7 +396,11 @@ function Downloads({ jobs, query = "" }) {
 }
 
 /** Download Any: a YouTube video at any size it has, its sound as an MP3, or its thumbnail. */
-export default function DownloadAnyPane({ openAt = null }) {
+/**
+ * `inside` ("new" or "list") shows only that page, inside Spotlight, whose
+ * way back (`onClose`) is to the search.
+ */
+export default function DownloadAnyPane({ openAt = null, inside = null, onClose }) {
   const settings = useSettings();
   const updateSettings = useUpdateSettings();
   const [state, setState] = useDownloadAny();
@@ -461,9 +467,13 @@ export default function DownloadAnyPane({ openAt = null }) {
   const ready = Boolean(state?.ready);
   const enabled = settings?.downloadAny?.enabled ?? true;
   // the main page, New Download or Downloads, kept while other pages are shown
-  const [view, setViewNow] = useState(kept.view);
+  const [view, setViewNow] = useState(inside ?? kept.view);
   const [search, setSearch] = useState("");
   const setView = (next) => {
+    if (inside) {
+      if (next === null) onClose?.();
+      return;
+    }
     kept = { ...kept, view: next };
     setViewNow(next);
   };
@@ -473,16 +483,21 @@ export default function DownloadAnyPane({ openAt = null }) {
     else if (openAt?.view === "history") setView("list");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new request
   }, [openAt?.at]);
-  const help = (
-    <PageHelp label="Download Any Help">
-      <Help />
-    </PageHelp>
+  // Spotlight has no room for the help button in its corner
+  const help = inside ? null : (
+    <>
+      {/* the files downloaded stay where they are */}
+      <UninstallApp app="downloadany" name="Download Any" erase="its download history" onErase={() => api.clearDownload(null).catch(() => {})} />
+      <PageHelp label="Download Any Help">
+        <Help />
+      </PageHelp>
+    </>
   );
 
   if (view === "new") {
     return (
       <div>
-        <SubHeader title="New Download" onBack={() => setView(null)} />
+        <SubHeader title="New Download" onBack={inside ? null : () => setView(null)} />
         {state && !ready && <SetUp state={state} onSetUp={setUp} />}
         {!enabled && <p className="mb-4 px-1 text-[12px] text-secondary">Download Any is turned off. Turn it on in Download Any's settings.</p>}
         <LinkForm link={link} onLink={onLink} onLookUp={lookUp} busy={busy} disabled={!ready || !enabled} />
@@ -495,7 +510,7 @@ export default function DownloadAnyPane({ openAt = null }) {
   if (view === "list") {
     return (
       <div>
-        <SubHeader title="Download History" onBack={() => setView(null)}>
+        <SubHeader title="Download History" onBack={inside ? null : () => setView(null)}>
           <SearchBox label="Search history" value={search} onChange={setSearch} />
         </SubHeader>
         {state && <Downloads jobs={state.jobs} query={search} />}

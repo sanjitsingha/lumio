@@ -491,11 +491,6 @@ export function AppShortcuts({ commands }) {
   const available = !!shortcuts.report?.available;
   return (
     <Group title="Shortcuts">
-      <div className="grid grid-cols-[minmax(0,1fr)_120px_160px] items-center gap-x-3 px-3.5 pt-2 pb-1 text-[11px] text-tertiary">
-        <span>Command</span>
-        <span>Alias</span>
-        <span>Hotkey</span>
-      </div>
       {commands.map(({ id, title }) => (
         <div key={id} className="grid h-[40px] grid-cols-[minmax(0,1fr)_120px_160px] items-center gap-x-3 px-3.5">
           <span className="truncate text-[13px] text-label" title={title}>

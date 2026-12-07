@@ -1,4 +1,4 @@
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::analytics;
 use crate::app_state::AppState;
@@ -10,6 +10,14 @@ use crate::window_manager;
 
 const MAX_QUERY_CHARS: usize = 256;
 const MAX_ID_BYTES: usize = 4096;
+/// The pages of Lummo's apps that open inside Spotlight rather than in the Lummo window.
+const OPENS_IN_SPOTLIGHT: &[&str] = &[
+    "lummo:supersnippet/new",
+    "lummo:supersnippet/all",
+    "lummo:downloadany/new",
+    "lummo:downloadany/history",
+    "lummo:autoquit/apps",
+];
 const APP_INDEX_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
 #[tauri::command]
@@ -71,6 +79,14 @@ pub async fn execute_result(
     let engine = state.engine.clone();
     let keep_history = settings.spotlight.keep_history;
     let query: String = query.unwrap_or_default().chars().take(MAX_QUERY_CHARS).collect();
+    // these open in Spotlight, which stays open for them
+    if OPENS_IN_SPOTLIGHT.contains(&id.as_str()) {
+        engine.remember(&id, &query, keep_history);
+        if let Some(window) = app.get_webview_window(window_manager::SPOTLIGHT) {
+            window.emit(events::OPEN_INSIDE, &id).map_err(|e| AppError::Platform(e.to_string()))?;
+        }
+        return Ok(());
+    }
     let outcome = tauri::async_runtime::spawn_blocking(move || engine.execute(&id, mode, &query, keep_history))
         .await
         .map_err(|e| AppError::Platform(format!("launch task failed: {e}")))?;

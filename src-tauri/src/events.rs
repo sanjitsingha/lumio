@@ -13,6 +13,8 @@ pub const DOWNLOAD_ANY_CHANGED: &str = "lummo://download-any-changed";
 pub const DOWNLOAD_ANY_LINK: &str = "lummo://download-any-link";
 /// A snippet was added, changed or deleted (the whole list).
 pub const SNIPPETS_CHANGED: &str = "lummo://snippets-changed";
+/// Spotlight shows a page of one of Lummo's apps inside it (the payload: its result id).
+pub const OPEN_INSIDE: &str = "lummo://open-inside";
 pub const NAVIGATE: &str = "lummo://navigate";
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub const APPEARANCE_CHANGED: &str = "lummo://appearance-changed";

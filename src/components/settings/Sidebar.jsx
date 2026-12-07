@@ -13,7 +13,8 @@ export const PANES = [
   // apps that are part of Lummo, under their own heading; they keep their colour,
   // where the other icons are shown in gray
   { id: "autoquit", label: "Auto Quit", icon: "/settings-icons/autoquit.png", color: true, app: true },
-  { id: "focus", label: "Focus", icon: "/inbuilt/focus.svg", color: true, app: true },
+  // hidden for now: Focus's page and code stay, only its place here is taken away
+  // { id: "focus", label: "Focus", icon: "/inbuilt/focus.svg", color: true, app: true },
   { id: "downloadany", label: "Download Any", icon: "/inbuilt/downloadany.png", color: true, app: true },
   { id: "supersnippet", label: "Super Snippet", icon: "/inbuilt/supersnippet.svg", color: true, app: true },
   // pinned to the foot of the sidebar

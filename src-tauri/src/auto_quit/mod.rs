@@ -133,12 +133,14 @@ pub fn start(app: &AppHandle) {
 
 fn check(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let settings = state.settings().auto_quit;
+    let all = state.settings();
+    let removed = all.addons.is_removed("autoquit");
+    let settings = all.auto_quit;
     let rules = settings.rules;
     let mut guard = TRACKER.lock().unwrap_or_else(|e| e.into_inner());
     let tracker = guard.get_or_insert_with(Tracker::default);
     // turned off: nothing is watched, and every rule starts over once it is on again
-    if rules.is_empty() || !settings.enabled {
+    if rules.is_empty() || !settings.enabled || removed {
         tracker.running.clear();
         return;
     }

@@ -11,8 +11,8 @@ describe("Addons", () => {
   it("lists every app of the sidebar's Applications, in its order", () => {
     render(<AddonsPane onOpen={() => {}} />);
     expect(screen.getByRole("heading", { name: "Recently Added" })).toBeTruthy();
-    expect(names()).toEqual(["Auto Quit", "Focus", "Download Any", "Super Snippet"]);
-    expect(screen.getAllByText("Free")).toHaveLength(4);
+    expect(names()).toEqual(["Auto Quit", "Download Any", "Super Snippet"]);
+    expect(screen.getAllByText("Free")).toHaveLength(3);
   });
 
   it("finds an app by its name or by what it is", () => {
@@ -28,12 +28,12 @@ describe("Addons", () => {
 
   it("clears the search with Escape and the clear button", () => {
     render(<AddonsPane onOpen={() => {}} />);
-    search("focus");
+    search("quit");
     fireEvent.keyDown(screen.getByLabelText("Search addons"), { key: "Escape" });
-    expect(names()).toHaveLength(4);
-    search("focus");
+    expect(names()).toHaveLength(3);
+    search("quit");
     fireEvent.click(screen.getByLabelText("Clear search"));
-    expect(names()).toHaveLength(4);
+    expect(names()).toHaveLength(3);
   });
 
   it("sorts by the order chosen from the sort menu, and keeps it", () => {
@@ -44,13 +44,13 @@ describe("Addons", () => {
     const { unmount } = render(<AddonsPane onOpen={() => {}} />);
     sortBy("A–Z");
     expect(screen.getByRole("heading", { name: "A–Z" })).toBeTruthy();
-    expect(names()).toEqual(["Auto Quit", "Download Any", "Focus", "Super Snippet"]);
+    expect(names()).toEqual(["Auto Quit", "Download Any", "Super Snippet"]);
     // still so when the page is shown again
     unmount();
     render(<AddonsPane onOpen={() => {}} />);
-    expect(names()).toEqual(["Auto Quit", "Download Any", "Focus", "Super Snippet"]);
+    expect(names()).toEqual(["Auto Quit", "Download Any", "Super Snippet"]);
     sortBy("Recently Added");
-    expect(names()).toEqual(["Auto Quit", "Focus", "Download Any", "Super Snippet"]);
+    expect(names()).toEqual(["Auto Quit", "Download Any", "Super Snippet"]);
   });
 
   it("opens an app's page, where it is installed, and goes back", () => {
@@ -64,9 +64,8 @@ describe("Addons", () => {
     expect(screen.getByText("Text Expander")).toBeTruthy();
     expect(screen.getByText(/keeps text you use often/)).toBeTruthy();
     expect(screen.getByText("Placeholders")).toBeTruthy();
-    expect(screen.getByText("Free")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Install" }));
+    // built into Lummo: installed already, so there is nothing to install
     expect(screen.getByText("Installed")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
@@ -77,6 +76,6 @@ describe("Addons", () => {
     render(<AddonsPane onOpen={onOpen} />);
     expect(screen.getByText("Installed")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back to Addons" }));
-    expect(names()).toHaveLength(4);
+    expect(names()).toHaveLength(3);
   });
 });

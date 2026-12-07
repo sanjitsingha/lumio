@@ -114,7 +114,8 @@ pub fn update(app: &AppHandle, snippets: &[Snippet]) {
     let keywords = keywords(snippets);
     let any = !keywords.is_empty();
     *expansion.keywords.write().unwrap_or_else(|e| e.into_inner()) = keywords;
-    let on = any && app.state::<AppState>().settings().super_snippet.enabled;
+    let settings = app.state::<AppState>().settings();
+    let on = any && settings.super_snippet.enabled && !settings.addons.is_removed("supersnippet");
     watch(app, &expansion, on);
 }
 

@@ -139,7 +139,7 @@ fn apply_side_effects(app: &AppHandle, state: &AppState, old: &Settings, new: &S
     if old.general.share_usage_statistics != new.general.share_usage_statistics {
         crate::analytics::set_enabled(new.general.share_usage_statistics);
     }
-    if old.super_snippet.enabled != new.super_snippet.enabled {
+    if old.super_snippet.enabled != new.super_snippet.enabled || old.addons != new.addons {
         crate::snippets::settings_changed(app);
     }
     let (old_cfg, new_cfg) = (index_config(state, old), index_config(state, new));

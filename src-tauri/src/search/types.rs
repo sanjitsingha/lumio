@@ -30,7 +30,7 @@ impl ResultKind {
     pub fn section(self) -> (&'static str, &'static str) {
         match self {
             ResultKind::App => ("apps", "Applications"),
-            ResultKind::Action => ("actions", "Quick Actions"),
+            ResultKind::Action => ("actions", "Actions"),
             ResultKind::Setting => ("settings", "Settings"),
             ResultKind::Folder => ("folders", "Folders"),
             ResultKind::File => ("files", "Files"),

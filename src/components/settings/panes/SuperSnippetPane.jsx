@@ -13,6 +13,7 @@ import {
   Clock,
   Copy,
   CopyPlus,
+  EllipsisVertical,
   CornerDownLeft,
   Fingerprint,
   Italic,
@@ -35,7 +36,7 @@ import { Button, Group, Row, Select, ToggleRow } from "../../common/controls";
 import { MenuButton } from "../../common/Menu";
 import { PANES, PaneIcon } from "../Sidebar";
 import { ResultIcon } from "../../spotlight/ResultIcon";
-import { PageHelp } from "../PageMenu";
+import { PageHelp, UninstallApp } from "../PageMenu";
 import { AppShortcuts } from "../CommandGroups";
 import { useSettings, useUpdateSettings } from "../../../hooks/useSettings";
 import { useSnippets } from "../../../hooks/useSnippets";
@@ -66,7 +67,7 @@ import { cx } from "../../../utils/cx";
 const pane = PANES.find((p) => p.id === "supersnippet");
 /** The editor's boxes: a thin light gray border, no shadow. */
 const INPUT =
-  "w-full rounded-[5px] border border-separator-strong bg-surface px-2.5 py-[5px] text-[13px] text-label outline-none placeholder:text-tertiary dark:bg-raised";
+  "w-full rounded-[5px] border border-separator-strong bg-surface focus:border-white/35 focus-within:border-white/35 px-2.5 py-[5px] text-[13px] text-label outline-none placeholder:text-tertiary dark:bg-raised";
 /** The boxes for a snippet's values in the list, raised like the dropdowns beside them. */
 const VALUE_INPUT =
   "w-full rounded-[5px] bg-surface px-2.5 text-[13px] text-label shadow-control outline-none placeholder:text-tertiary dark:bg-raised";
@@ -179,23 +180,6 @@ function ConfirmDelete({ name, onCancel, onDelete }) {
   );
 }
 
-/** One of a snippet's commands, as a small icon at the right of its row. */
-function RowAction({ icon: Icon, label, keys, danger = false, onClick }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={keys ? `${label} (${keys})` : label}
-      onClick={onClick}
-      className={cx(
-        "flex h-[26px] w-[26px] items-center justify-center rounded-[5px] hover:bg-fill-strong",
-        danger ? "text-secondary hover:text-danger" : "text-secondary hover:text-label",
-      )}
-    >
-      <Icon size={14} aria-hidden />
-    </button>
-  );
-}
 
 function Keyword({ keyword }) {
   return <span className="min-w-0 truncate font-mono text-[12px] text-label">{keyword}</span>;
@@ -236,7 +220,7 @@ function PreviewBox({ preview }) {
  * The snippets, searched and filtered by tag. The one selected shows what it
  * puts in, asks for its values, and has its commands; Enter copies it.
  */
-function Library({ snippets, onNew, onEdit, listing, onListing }) {
+export function Library({ snippets, onNew, onEdit, listing, onListing, inside = false }) {
   const [tag, setTag] = useState(kept.tag);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(kept.selectedId);
@@ -337,18 +321,21 @@ function Library({ snippets, onNew, onEdit, listing, onListing }) {
     <div ref={page} tabIndex={-1} onKeyDown={onKeyDown} className="outline-none">
       {listing && (
         <div className="mb-4 flex items-center gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => onListing(false)}
-            aria-label="Back to Super Snippet"
-            title="Back"
-            className="flex h-[28px] w-[28px] items-center justify-center rounded-[6px] text-secondary hover:bg-fill-strong hover:text-label"
-          >
-            <ArrowLeft size={16} aria-hidden />
-          </button>
+          {/* opened straight from Spotlight, it has nowhere to go back to */}
+          {!inside && (
+            <button
+              type="button"
+              onClick={() => onListing(false)}
+              aria-label="Back to Super Snippet"
+              title="Back"
+              className="flex h-[28px] w-[28px] items-center justify-center rounded-[6px] text-secondary hover:bg-fill-strong hover:text-label"
+            >
+              <ArrowLeft size={16} aria-hidden />
+            </button>
+          )}
           <h2 className="text-[15px] font-semibold text-label">All Snippets</h2>
           {/* the same box as the editor's fields */}
-          <div className="ml-20 flex min-w-0 flex-1 items-center gap-1.5 rounded-[5px] border border-separator-strong bg-surface px-2.5 py-[5px] text-secondary dark:bg-raised">
+          <div className="ml-20 flex min-w-0 flex-1 items-center gap-1.5 rounded-[5px] border border-separator-strong bg-surface focus:border-white/35 focus-within:border-white/35 px-2.5 py-[5px] text-secondary dark:bg-raised">
             <Search size={13} aria-hidden className="shrink-0" />
             <input
               aria-label="Search snippets"
@@ -444,11 +431,27 @@ function Library({ snippets, onNew, onEdit, listing, onListing }) {
                       onDoubleClick={(e) => e.stopPropagation()}
                       className="flex shrink-0 items-center gap-0.5"
                     >
-                      <RowAction icon={Copy} label="Copy" keys="Enter" onClick={() => copy(s)} />
-                      <RowAction icon={Pencil} label="Edit" keys="Ctrl+E" onClick={() => onEdit(s)} />
-                      <RowAction icon={s.pinned ? PinOff : Pin} label={s.pinned ? "Unpin" : "Pin"} keys="Ctrl+Shift+P" onClick={() => pin(s)} />
-                      <RowAction icon={CopyPlus} label="Duplicate" keys="Ctrl+D" onClick={() => duplicate(s)} />
-                      <RowAction icon={Trash2} label="Delete" danger onClick={() => setDeleting(s.id)} />
+                      <MenuButton
+                        label={`More for ${s.name}`}
+                        menuLabel={`${s.name} commands`}
+                        title="More"
+                        align="end"
+                        entries={[
+                          { icon: Copy, label: "Copy", detail: "Enter", onSelect: () => copy(s) },
+                          { icon: Pencil, label: "Edit", detail: "Ctrl+E", onSelect: () => onEdit(s) },
+                          { icon: s.pinned ? PinOff : Pin, label: s.pinned ? "Unpin" : "Pin", detail: "Ctrl+Shift+P", onSelect: () => pin(s) },
+                          { icon: CopyPlus, label: "Duplicate", detail: "Ctrl+D", onSelect: () => duplicate(s) },
+                          { icon: Trash2, label: "Delete", onSelect: () => setDeleting(s.id) },
+                        ]}
+                        className={(open) =>
+                          cx(
+                            "flex h-[26px] w-[26px] items-center justify-center rounded-[5px] text-secondary hover:bg-fill-strong hover:text-label",
+                            open && "bg-fill-strong text-label",
+                          )
+                        }
+                      >
+                        <EllipsisVertical size={16} aria-hidden />
+                      </MenuButton>
                     </div>
                 </div>
               </div>
@@ -718,7 +721,12 @@ function LinkPrompt({ at, href, onApply, onRemove, onClose }) {
 }
 
 /** Writing a snippet: a new one (`original` none) or a change to one. */
-function Editor({ editing, onChange, onDone }) {
+/**
+ * `compact` is Spotlight's own: no Preview, a shorter Text box and a snippet
+ * icon in place of the way back. `onError` says what went wrong where there
+ * are no toasts (Spotlight).
+ */
+export function Editor({ editing, onChange, onDone, compact = false, onError = (message) => toast.error(message) }) {
   const { original, form } = editing;
   const id = original?.id ?? null;
   const ids = { name: useId(), keyword: useId(), text: useId() };
@@ -763,13 +771,13 @@ function Editor({ editing, onChange, onDone }) {
         setCheck(fresh);
         const wrong = fresh.errors[0];
         if (wrong) {
-          toast.error(wrong.message);
+          onError(wrong.message);
           fieldRefs[wrong.field]?.current?.focus();
           return null;
         }
         return api.saveSnippet(draft).then((saved) => onDone(saved));
       })
-      .catch((e) => toast.error(errorMessage(e)))
+      .catch((e) => onError(errorMessage(e)))
       .finally(() => setSaving(false));
   };
   const leave = () => (isChanged(form, original) ? setLeaving(true) : onDone(null));
@@ -887,16 +895,20 @@ function Editor({ editing, onChange, onDone }) {
   const count = characterCount(form.text);
   return (
     <div onKeyDown={onKeyDown} className="pt-1">
-      <div className="mb-6 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={leave}
-          aria-label="Back to Super Snippet"
-          title="Back"
-          className="flex h-[28px] w-[28px] items-center justify-center rounded-[6px] text-secondary hover:bg-fill-strong hover:text-label"
-        >
-          <ArrowLeft size={16} aria-hidden />
-        </button>
+      <div className={cx("flex items-center gap-2", compact ? "mb-4" : "mb-6")}>
+        {compact ? (
+          <PaneIcon icon={pane.icon} size={22} />
+        ) : (
+          <button
+            type="button"
+            onClick={leave}
+            aria-label="Back to Super Snippet"
+            title="Back"
+            className="flex h-[28px] w-[28px] items-center justify-center rounded-[6px] text-secondary hover:bg-fill-strong hover:text-label"
+          >
+            <ArrowLeft size={16} aria-hidden />
+          </button>
+        )}
         <h2 className="text-[15px] font-semibold text-label">{original ? "Edit Snippet" : "New Snippet"}</h2>
         <div className="ml-auto flex items-center gap-1">
           {leaving ? (
@@ -973,7 +985,7 @@ function Editor({ editing, onChange, onDone }) {
             {count.toLocaleString("en-US")} / {MAX_TEXT.toLocaleString("en-US")}
           </span>
         </div>
-        <div className="overflow-hidden rounded-[5px] border border-separator-strong bg-surface dark:bg-raised">
+        <div className="overflow-hidden rounded-[5px] border border-separator-strong bg-surface focus:border-white/35 focus-within:border-white/35 dark:bg-raised">
           <RichText
             id={ids.text}
             ref={fieldRefs.text}
@@ -995,7 +1007,10 @@ function Editor({ editing, onChange, onDone }) {
             aria-expanded={suggesting}
             aria-controls={suggesting ? `${ids.text}-placeholders` : undefined}
             aria-activedescendant={suggesting ? `${ids.text}-placeholders-${chosen}` : undefined}
-            className="lm-rich-text block h-[190px] min-h-[150px] w-full cursor-text resize-y overflow-y-auto bg-transparent px-2.5 py-[5px] text-[13px] leading-[19px] break-words whitespace-pre-wrap text-label outline-none"
+            className={cx(
+              "lm-rich-text block w-full cursor-text resize-y overflow-y-auto bg-transparent px-2.5 py-[5px] text-[13px] leading-[19px] break-words whitespace-pre-wrap text-label outline-none",
+              compact ? "h-[120px] min-h-[80px]" : "h-[190px] min-h-[150px]",
+            )}
           />
           <div role="toolbar" aria-label="Formatting" aria-controls={ids.text} className="flex items-center gap-0.5 border-t border-separator px-1 py-1">
             {FORMATS.map((f) => {
@@ -1080,8 +1095,12 @@ function Editor({ editing, onChange, onDone }) {
         <Problems warnings={warnings("text")} />
       </div>
 
-      <div className="mb-1.5 text-[12px] text-secondary">Preview</div>
-      <PreviewBox preview={preview} />
+      {!compact && (
+        <>
+          <div className="mb-1.5 text-[12px] text-secondary">Preview</div>
+          <PreviewBox preview={preview} />
+        </>
+      )}
     </div>
   );
 }
@@ -1174,6 +1193,15 @@ export default function SuperSnippetPane({ openAt = null }) {
           {snippets && <Library snippets={snippets} onNew={startNew} onEdit={edit} listing={listing} onListing={setListing} />}
         </>
       )}
+      <UninstallApp
+        app="supersnippet"
+        name="Super Snippet"
+        erase="your snippets"
+        onErase={async () => {
+          const all = await api.getSnippets().catch(() => []);
+          await Promise.all(all.map((snippet) => api.deleteSnippet(snippet.id).catch(() => {})));
+        }}
+      />
       <PageHelp label="Super Snippet Help">
         <Help />
       </PageHelp>

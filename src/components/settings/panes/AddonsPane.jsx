@@ -1,9 +1,13 @@
-import { useRef, useState } from "react";
-import { ArrowDownUp, ArrowLeft, Check, Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDownUp, ArrowLeft, Check, LoaderCircle, Search, X } from "lucide-react";
 import { Button, Group, Row } from "../../common/controls";
 import { MenuButton } from "../../common/Menu";
 import { PANES, PaneIcon } from "../Sidebar";
 import { cx } from "../../../utils/cx";
+import { useSettings, useUpdateSettings } from "../../../hooks/useSettings";
+import { useDownloadAny } from "../../../hooks/useDownloadAny";
+import { api, errorMessage } from "../../../services/tauri";
+import { setupLine } from "../../../utils/downloadAny";
 
 const pane = PANES.find((p) => p.id === "addons");
 /** The apps, in the sidebar's order. */
@@ -65,11 +69,8 @@ const ADDONS = {
     ],
   },
 };
-/**
- * The apps installed from Addons. Installing downloads nothing yet: the apps
- * are still built into Lummo. It is kept until Lummo closes.
- */
-const installed = new Set();
+// Every app is built into Lummo and installed unless it was uninstalled
+// (Settings → its page → Uninstall), which `addons.removed` keeps.
 /** The app whose page is open, kept while other pages are shown. */
 let keptOpen = null;
 
@@ -139,11 +140,51 @@ function SearchField({ value, onChange }) {
 /** An app's page in Addons: what it is and does, its price, and installing it. */
 function AddonPage({ app, onBack, onOpen }) {
   const info = ADDONS[app.id] ?? { about: "", price: "Free", description: "", features: [] };
-  const [isInstalled, setInstalled] = useState(installed.has(app.id));
-  const install = () => {
-    installed.add(app.id);
-    setInstalled(true);
+  const settings = useSettings();
+  const update = useUpdateSettings();
+  const removed = settings?.addons?.removed ?? [];
+  // Download Any is installed once its tools (yt-dlp, FFmpeg, QuickJS) are there too
+  const [tools] = useDownloadAny();
+  const needsTools = app.id === "downloadany" && tools && !tools.ready;
+  const settingUp = app.id === "downloadany" && tools?.setup?.state === "running";
+  const [installing, setInstalling] = useState(false);
+  const [problem, setProblem] = useState(null);
+  const isInstalled = !removed.includes(app.id) && !needsTools && !installing && !settingUp;
+  // back in the sidebar and Spotlight, with the data it kept
+  const listed = () => update({ addons: { removed: removed.filter((r) => r !== app.id) } });
+  const install = async () => {
+    setProblem(null);
+    setInstalling(true);
+    if (needsTools) {
+      // the real download of its tools, which can take a while
+      try {
+        await api.setUpDownloadAny();
+      } catch (e) {
+        setProblem(errorMessage(e));
+        setInstalling(false);
+      }
+      return;
+    }
+    // the others are part of Lummo already: a moment, then they are there
+    setTimeout(() => {
+      listed();
+      setInstalling(false);
+    }, 1200);
   };
+  // the tools are in: Download Any is installed
+  useEffect(() => {
+    if (!installing || app.id !== "downloadany" || !tools) return;
+    if (tools.ready) {
+      listed();
+      setInstalling(false);
+    } else if (tools.setup?.state === "failed") {
+      setProblem(tools.setup.message || "The tools could not be downloaded.");
+      setInstalling(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the tools change
+  }, [tools, installing]);
+  const busy = installing || settingUp;
+  const progress = settingUp && tools.setup.total ? tools.setup.done / tools.setup.total : null;
   return (
     <div>
       <button
@@ -163,7 +204,12 @@ function AddonPage({ app, onBack, onOpen }) {
         </div>
         {/* the price under the button, as in an app store */}
         <div className="flex shrink-0 flex-col items-center gap-1">
-          {isInstalled ? (
+          {busy ? (
+            <span className="flex h-[26px] min-w-[76px] items-center justify-center gap-1.5 rounded-[5px] bg-fill-strong px-3 text-[12.5px] text-label" role="status">
+              <LoaderCircle size={13} className="animate-spin" aria-hidden />
+              {progress != null ? `${Math.round(progress * 100)}%` : "Installing"}
+            </span>
+          ) : isInstalled ? (
             <button
               type="button"
               onClick={() => onOpen(app.id)}
@@ -180,10 +226,11 @@ function AddonPage({ app, onBack, onOpen }) {
               Install
             </button>
           )}
-          <span className="flex items-center gap-1 text-[11px] text-secondary">
+          <span className="flex max-w-[220px] items-center gap-1 text-right text-[11px] text-secondary tabular-nums">
             {isInstalled && <Check size={11} aria-hidden />}
-            {isInstalled ? "Installed" : info.price}
+            {settingUp ? setupLine(tools.setup) : busy ? "Installing…" : isInstalled ? "Installed" : info.price}
           </span>
+          {problem && <span className="max-w-[220px] text-right text-[11px] leading-[14px] text-danger">{problem}</span>}
         </div>
       </div>
       <Group title="About">
