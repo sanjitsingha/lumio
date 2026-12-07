@@ -1,11 +1,13 @@
 import { cx } from "../../utils/cx";
 
 export const PANES = [
-  { id: "general", label: "General", icon: "/settings-icons/general.svg" },
-  { id: "spotlight", label: "Spotlight", icon: "/settings-icons/spotlight.svg" },
-  { id: "capslock", label: "Caps Indicator", icon: "/settings-icons/capslock.svg" },
-  { id: "shortcuts", label: "Shortcut", icon: "/settings-icons/shortcuts.svg" },
-  { id: "ai", label: "AI", icon: "/settings-icons/ai.svg" },
+  { id: "general", label: "General", icon: "/settings-icons/general.png" },
+  { id: "spotlight", label: "Spotlight", icon: "/settings-icons/spotlight-beam.png" },
+  { id: "capslock", label: "Caps Indicator", icon: "/settings-icons/capslock.png" },
+  { id: "shortcuts", label: "Shortcut", icon: "/settings-icons/shortcuts.png" },
+  { id: "ai", label: "AI", icon: "/settings-icons/ai.png" },
+  // set apart from the pages around it
+  { id: "addons", label: "Addons", icon: "/settings-icons/addons-grid.png", spaced: true },
   // only in builds that have the notch (`notchAvailable` from the backend)
   { id: "notch", label: "Notch", icon: "/settings-icons/notch.svg" },
   // apps that are part of Lummo, under their own heading; they keep their colour,
@@ -24,7 +26,7 @@ export function PaneIcon({ icon, size = 22, className }) {
 
 function PaneButton({ pane, selected, onSelect }) {
   return (
-    <li>
+    <li className={cx(pane.spaced && "my-5")}>
       <button
         type="button"
         onClick={() => onSelect(pane.id)}
@@ -34,7 +36,7 @@ function PaneButton({ pane, selected, onSelect }) {
           selected ? "bg-fill-strong text-label" : "text-label hover:bg-fill",
         )}
       >
-        <PaneIcon icon={pane.icon} size={26} className={cx(!pane.color && "grayscale")} />
+        <PaneIcon icon={pane.icon} size={30} className={cx(!pane.color && "grayscale")} />
         <span className="truncate">{pane.label}</span>
       </button>
     </li>

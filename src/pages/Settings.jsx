@@ -7,6 +7,7 @@ import SpotlightPane from "../components/settings/panes/SpotlightPane";
 import CapsLockPane from "../components/settings/panes/CapsLockPane";
 import ShortcutsPane from "../components/settings/panes/ShortcutsPane";
 import AiPane from "../components/settings/panes/AiPane";
+import AddonsPane from "../components/settings/panes/AddonsPane";
 import AutoQuitPane from "../components/settings/panes/AutoQuitPane";
 import FocusPane from "../components/settings/panes/FocusPane";
 import DownloadAnyPane from "../components/settings/panes/DownloadAnyPane";
@@ -57,6 +58,7 @@ export default function SettingsPage() {
     capslock: <CapsLockPane />,
     shortcuts: <ShortcutsPane />,
     ai: <AiPane />,
+    addons: <AddonsPane onOpen={setPane} />,
     autoquit: <AutoQuitPane openAt={request.pane === "autoquit" ? request : null} />,
     focus: <FocusPane />,
     downloadany: <DownloadAnyPane openAt={request.pane === "downloadany" ? request : null} />,

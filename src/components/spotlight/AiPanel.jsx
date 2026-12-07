@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowUpRight, Check, CircleAlert, Copy, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowUpRight, Check, CircleAlert, Copy, RotateCcw } from "lucide-react";
 import { api } from "../../services/tauri";
 import { copyText } from "../../utils/clipboard";
 import { blocks, inline } from "../../utils/markdown";
@@ -113,7 +113,7 @@ export const AiPanel = forwardRef(function AiPanel({ answer, onRetry }, ref) {
       className="flex flex-col gap-2.5 border-t border-separator px-[14px] py-3"
     >
       <div className="flex h-5 shrink-0 items-center gap-1.5 text-[11px] text-secondary">
-        <Sparkles size={12} aria-hidden />
+        <img src="/settings-icons/ai.png" alt="" width={14} height={14} draggable={false} className="object-contain" />
         <span className="flex-1">Quick AI{answer.status === "done" && " · can make mistakes"}</span>
         {answer.source && answer.status !== "error" && <HeaderButton icon={ArrowUpRight} label="Wikipedia" onClick={openSource} />}
         {answer.status === "done" && <HeaderButton icon={copied ? Check : Copy} label={copied ? "Copied" : "Copy"} onClick={copy} />}

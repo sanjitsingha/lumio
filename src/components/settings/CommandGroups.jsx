@@ -385,7 +385,7 @@ export function CommandGroups({ os, shortcuts }) {
       id: "action",
       items: actions,
       title: "System",
-      icon: <img src="/settings-icons/general.svg" alt="" width={ICON_SIZE} height={ICON_SIZE} draggable={false} />,
+      icon: <img src="/settings-icons/general.png" alt="" width={ICON_SIZE} height={ICON_SIZE} draggable={false} />,
       on: s.searchActions,
       setOn: (v) => update({ spotlight: { searchActions: v } }),
     },
