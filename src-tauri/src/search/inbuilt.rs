@@ -23,6 +23,23 @@ pub const DOWNLOAD_ANY: &str = "downloadany";
 pub const SUPER_SNIPPET: &str = "supersnippet";
 pub const AUTO_QUIT: &str = "autoquit";
 
+/// The apps the Microsoft Store's copy leaves out. Download Any downloads yt-dlp
+/// and FFmpeg after install and mostly downloads from YouTube, which the Store's
+/// policies on downloaded code (10.2.2) and on third-party content (11.2, 11.8)
+/// put at risk; its tools folder would also be virtualized in the package.
+pub const LEFT_OUT_OF_STORE: &[&str] = &[DOWNLOAD_ANY];
+
+/// The apps this copy of Lummo leaves out: none, or [`LEFT_OUT_OF_STORE`] in the Store's copy.
+/// They are nowhere: not in Spotlight, Settings, Addons or the Shortcut page.
+pub fn unavailable() -> &'static [&'static str] {
+    if crate::platform::from_store() { LEFT_OUT_OF_STORE } else { &[] }
+}
+
+/// Whether this copy of Lummo has `app` (`downloadany`).
+pub fn available(app: &str) -> bool {
+    !unavailable().contains(&app)
+}
+
 /// `public/inbuilt/<id>.svg` (or `.png`, which `ResultIcon.jsx` is told of) is the icon of each.
 pub static INBUILT: &[InbuiltApp] = &[
     InbuiltApp {

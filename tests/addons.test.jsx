@@ -2,7 +2,14 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AddonsPane from "../src/components/settings/panes/AddonsPane";
 
-afterEach(cleanup);
+// this copy of Lummo, as `get_platform_info` describes it
+const platform = vi.hoisted(() => ({ current: null }));
+vi.mock("../src/hooks/usePlatform", () => ({ usePlatform: () => platform.current }));
+
+afterEach(() => {
+  cleanup();
+  platform.current = null;
+});
 
 const names = () => [...document.querySelectorAll("section .text-label")].map((n) => n.textContent);
 const search = (text) => fireEvent.change(screen.getByLabelText("Search addons"), { target: { value: text } });
@@ -77,5 +84,13 @@ describe("Addons", () => {
     expect(screen.getByText("Installed")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back to Addons" }));
     expect(names()).toHaveLength(3);
+  });
+
+  it("leaves out the apps this copy of Lummo does not have, as the Store's Download Any", () => {
+    platform.current = { unavailableApps: ["downloadany"] };
+    render(<AddonsPane onOpen={() => {}} />);
+    expect(names()).toEqual(["Auto Quit", "Super Snippet"]);
+    search("youtube");
+    expect(names()).toEqual([]);
   });
 });

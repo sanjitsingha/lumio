@@ -32,7 +32,7 @@ pub struct SearchEngine {
 }
 
 /// Whether a result belongs to an application of Lummo that is turned off: the app itself or one of its own results.
-fn is_off(id: &str, off: &[&str]) -> bool {
+pub(crate) fn is_off(id: &str, off: &[&str]) -> bool {
     off.iter().any(|app| id == *app || id.strip_prefix(app).is_some_and(|rest| rest.starts_with('/')))
 }
 

@@ -10,6 +10,7 @@ The Store's copy notices it runs from a package (`platform::from_store`) and beh
 | Open at login | `HKCU\…\Run` | the package's startup task (`LummoStartup`), also shown in Task Manager › Startup apps |
 | Windows switches (dark mode, taskbar, File Explorer…) | write the user's registry | on Windows 11, write the user's registry through the four keys the package lists; on Windows 10, and always for camera, microphone, location and File Explorer's Home, open the page of Settings (or File Explorer Options) that has the switch (see *Restricted capabilities*) |
 | Restore Windows Settings | puts back what each switch changed | the same |
+| Download Any | in Addons, Spotlight and Settings | left out (`LEFT_OUT_OF_STORE` in `src-tauri/src/search/inbuilt.rs`): it downloads yt-dlp and FFmpeg after install and mostly downloads from YouTube, which Store policies 10.2.2, 11.2 and 11.8 put at risk |
 
 The package is described by [`src-tauri/msix/AppxManifest.xml`](../src-tauri/msix/AppxManifest.xml) and built by [`scripts/build-msix.ps1`](../scripts/build-msix.ps1).
 
@@ -257,6 +258,6 @@ npm run build:msix -- -SkipBuild          # package the last release build
 Add-AppxPackage -Register src-tauri\target\msix\layout\AppxManifest.xml
 ```
 
-Lummo appears in Start as the packaged app. About should say *The Microsoft Store keeps Lummo up to date*, and Settings → General → Open at login should show up in Task Manager › Startup apps. Remove it with `Get-AppxPackage *Lummo* | Remove-AppxPackage`.
+Lummo appears in Start as the packaged app. About should say *The Microsoft Store keeps Lummo up to date*, Settings → General → Open at login should show up in Task Manager › Startup apps, and Download Any should be nowhere (Addons, the sidebar, Spotlight). Remove it with `Get-AppxPackage NebkernTechnology.Lummo | Remove-AppxPackage`. That also removes a Lummo installed from the Store, which has the same name: install that one again from the Store afterwards.
 
-To check only that the package builds, without your Partner Center identity: `npm run build:msix -- -Test`. The Store does not accept that package.
+To test without touching the Store's copy, build with a test identity: `npm run build:msix -- -Test`, register it as above, and start it from Start (it is listed as Lummo too). Remove it with `Get-AppxPackage Lummo.PackagingTest | Remove-AppxPackage`, never `*Lummo*`, which matches the Store's copy as well. The Store does not accept that package. Quit any other Lummo first: they share one instance.

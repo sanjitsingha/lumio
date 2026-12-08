@@ -5,6 +5,8 @@ use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 use crate::events;
 use crate::search::apps::ApplicationChoice;
+use crate::search::engine::is_off;
+use crate::search::inbuilt;
 use crate::search::types::{CommandEntry, ExecuteMode, IndexStatus, SearchResponse, SearchResult};
 use crate::window_manager;
 
@@ -34,11 +36,16 @@ pub async fn search(state: State<'_, AppState>, query: String, request_id: u64) 
         .map_err(|e| AppError::Platform(format!("search task failed: {e}")))
 }
 
-/// The quick actions and settings pages listed on the Shortcut page.
+/// The quick actions and settings pages listed on the Shortcut page, without
+/// the apps this copy of Lummo leaves out.
 #[tauri::command]
 pub async fn get_commands(state: State<'_, AppState>) -> AppResult<Vec<CommandEntry>> {
     let engine = state.engine.clone();
-    tauri::async_runtime::spawn_blocking(move || engine.commands())
+    let left_out: Vec<String> = inbuilt::unavailable().iter().map(|app| format!("lummo:{app}")).collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        let left_out: Vec<&str> = left_out.iter().map(String::as_str).collect();
+        engine.commands().into_iter().filter(|c| !is_off(&c.result.id, &left_out)).collect()
+    })
         .await
         .map_err(|e| AppError::Platform(e.to_string()))
 }

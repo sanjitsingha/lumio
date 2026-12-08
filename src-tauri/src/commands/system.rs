@@ -20,6 +20,9 @@ pub struct PlatformPayload {
     /// Whether Settings shows the notch's pane: no build runs the notch now, as
     /// Spotlight's Quick files took its place.
     pub notch_available: bool,
+    /// Lummo's apps this copy leaves out (`downloadany` in the Store's), which
+    /// Settings and Addons do not show.
+    pub unavailable_apps: &'static [&'static str],
 }
 
 fn repository() -> Option<String> {
@@ -39,6 +42,7 @@ pub fn get_platform_info(app: AppHandle, state: State<'_, AppState>) -> Platform
         license: env!("CARGO_PKG_LICENSE").to_string(),
         description: env!("CARGO_PKG_DESCRIPTION").to_string(),
         notch_available: false,
+        unavailable_apps: crate::search::inbuilt::unavailable(),
     }
 }
 

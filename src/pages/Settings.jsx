@@ -52,8 +52,9 @@ export default function SettingsPage() {
 
   if (!settings) return null;
 
-  // an uninstalled app leaves the sidebar, and its page gives way to Addons
-  const removed = settings.addons?.removed ?? [];
+  // an uninstalled app leaves the sidebar, and its page gives way to Addons;
+  // so does an app this copy leaves out (Download Any in the Store's)
+  const removed = [...(settings.addons?.removed ?? []), ...(platform?.unavailableApps ?? [])];
   const shownPane = removed.includes(pane) ? "addons" : pane;
   const content = {
     general: <GeneralPane />,

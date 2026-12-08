@@ -6,6 +6,7 @@ import { PANES, PaneIcon } from "../Sidebar";
 import { cx } from "../../../utils/cx";
 import { useSettings, useUpdateSettings } from "../../../hooks/useSettings";
 import { useDownloadAny } from "../../../hooks/useDownloadAny";
+import { usePlatform } from "../../../hooks/usePlatform";
 import { api, errorMessage } from "../../../services/tauri";
 import { setupLine } from "../../../utils/downloadAny";
 
@@ -263,9 +264,12 @@ export default function AddonsPane({ onOpen }) {
     keptOpen = id;
     setOpenIdNow(id);
   };
-  const shown = sort.sort(APPS.filter((app) => matches(app, query)));
+  // the apps this copy of Lummo has (the Store's leaves out Download Any)
+  const unavailable = usePlatform()?.unavailableApps ?? [];
+  const apps = APPS.filter((app) => !unavailable.includes(app.id));
+  const shown = sort.sort(apps.filter((app) => matches(app, query)));
 
-  const opened = APPS.find((app) => app.id === openId);
+  const opened = apps.find((app) => app.id === openId);
   if (opened) return <AddonPage app={opened} onBack={() => setOpenId(null)} onOpen={onOpen} />;
 
   return (
@@ -273,7 +277,7 @@ export default function AddonsPane({ onOpen }) {
       <div className="flex flex-col items-center pt-8 pb-8 text-center">
         <PaneIcon icon={pane.icon} size={96} />
         <h1 className="mt-3 text-[22px] font-semibold tracking-[-0.01em] text-label">{pane.label}</h1>
-        <p className="mt-1 text-[12px] text-secondary">Apps you can add to Lummo, like Super Snippet and Download Any. Install the ones you want and use them.</p>
+        <p className="mt-1 text-[12px] text-secondary">Apps you can add to Lummo, like Super Snippet and Auto Quit. Install the ones you want and use them.</p>
       </div>
       <div className="mb-3 flex items-center justify-between gap-3 px-1">
         <div className="flex items-center gap-2">

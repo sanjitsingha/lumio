@@ -645,10 +645,17 @@ impl Settings {
         fixes
     }
 
-    /// The applications that are part of Lummo and turned off on their pages:
-    /// Spotlight neither finds nor opens them (a pasted link's result included).
+    /// The applications that are part of Lummo and turned off on their pages,
+    /// uninstalled, or left out of this copy (the Store's): Spotlight neither
+    /// finds nor opens them (a pasted link's result included).
     pub fn inbuilt_off(&self) -> Vec<&'static str> {
-        let mut off: Vec<&'static str> = ADDONS.iter().filter(|a| self.addons.is_removed(a)).map(|a| match *a {
+        self.inbuilt_off_in(crate::search::inbuilt::unavailable())
+    }
+
+    /// [`Self::inbuilt_off`] in a copy of Lummo that leaves out the apps `unavailable`.
+    fn inbuilt_off_in(&self, unavailable: &[&str]) -> Vec<&'static str> {
+        let gone = |a: &&&str| self.addons.is_removed(a) || unavailable.contains(*a);
+        let mut off: Vec<&'static str> = ADDONS.iter().filter(gone).map(|a| match *a {
             "supersnippet" => "lummo:supersnippet",
             "downloadany" => "lummo:downloadany",
             _ => "lummo:autoquit",
@@ -1101,6 +1108,14 @@ mod tests {
         assert_eq!(s.addons.removed, ["autoquit", "supersnippet"]);
         let off = s.inbuilt_off();
         assert!(off.contains(&"lummo:autoquit") && off.contains(&"lummo:supersnippet") && !off.contains(&"lummo:downloadany"));
+    }
+
+    #[test]
+    fn an_app_left_out_of_this_copy_is_off_whatever_the_settings_say() {
+        let s = Settings::default();
+        assert!(s.download_any.enabled && !s.addons.is_removed("downloadany"));
+        assert_eq!(s.inbuilt_off_in(&["downloadany"]), ["lummo:downloadany"]);
+        assert!(s.inbuilt_off_in(&[]).is_empty());
     }
 
     #[test]

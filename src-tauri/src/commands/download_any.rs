@@ -8,10 +8,14 @@ pub fn get_download_any(app: AppHandle) -> DownloadAnyState {
     download_any::state(&app)
 }
 
-/// Downloads the tools Download Any needs; the page hears how it goes.
+/// Downloads the tools Download Any needs; the page hears how it goes. The
+/// Store's copy leaves Download Any out and never downloads them.
 #[tauri::command]
-pub fn set_up_download_any(app: AppHandle) -> DownloadAnyState {
-    download_any::set_up(&app)
+pub fn set_up_download_any(app: AppHandle) -> AppResult<DownloadAnyState> {
+    if !crate::search::inbuilt::available(crate::search::inbuilt::DOWNLOAD_ANY) {
+        return Err(AppError::Unsupported("Download Any is not part of this copy of Lummo.".into()));
+    }
+    Ok(download_any::set_up(&app))
 }
 
 /// What can be downloaded of the video a link names. yt-dlp takes a few seconds, on a thread of its own.
