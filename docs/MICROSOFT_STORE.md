@@ -72,7 +72,7 @@ Certification usually takes 1 to 3 business days.
 
 The package declares two restricted capabilities. Partner Center asks why when you upload it; paste each text in its box.
 
-> **runFullTrust**: Lummo is a desktop app (Tauri/Win32). It registers global keyboard shortcuts (by default the Windows key on its own opens Lummo instead of Start; the user can choose another in Settings, and Start's button and Ctrl+Esc still open Start), shows a search window over other apps, indexes the user's files, opens apps and files the user picks, and reads the text cursor position (UI Automation) to show a Caps Lock indicator next to it.
+> **runFullTrust**: Lummo is a desktop app (Tauri/Win32). It registers global keyboard shortcuts (by default the Windows key on its own opens Lummo instead of Start; the user can choose another in Settings, and Start's button and Ctrl+Esc still open Start), shows a search window over other apps, indexes the user's files, opens apps and files the user picks, and reads the text cursor position (UI Automation) to show a Caps Lock indicator next to it. While the user has Super Snippet on and a snippet with a keyword, a low-level keyboard hook notices that keyword in other apps and types the snippet in its place; it keeps only the last few characters in memory and never stores or sends what is typed. Auto Quit closes the apps the user chose, when the user chose; the window manager snaps, moves and centers the window in use when the user asks.
 
 `unvirtualizedResources` has a history. Until 0.1.36 the package declared it with `desktop6:RegistryWriteVirtualization` and `FileSystemWriteVirtualization` set to `disabled`, which turned virtualization off for the whole app. Certification refused that on 2026-12-04 (policy 10.6.3; report in Partner Center › Lummo › Certification reports). Lummo went live with 0.1.37, which dropped the capability, and its switches opened their Settings page instead. Raycast, a similar launcher in the Store (9PFXXSHC64H3), declares the same capability with virtualization turned off globally. So the capability can be granted, but the report asked Lummo for more. This package asks again, in a narrower way:
 
@@ -192,6 +192,14 @@ At least one, up to ten: PNG, 1366×768 or larger (1920×1080 is best). Good one
 > • Snap, center or pin windows on top, switch virtual desktops, take screenshots
 > • Give any command, app or Settings page its own alias or keyboard shortcut
 >
+> Apps inside Lummo, which you add or remove in Addons
+> • Super Snippet: type a keyword in any app and it becomes your snippet, with the date, the clipboard or values you type filled in
+> • Auto Quit: closes the apps you choose when you are done with them
+>
+> Quick AI and a window manager
+> • Type a question and press Tab for an answer from the AI service you connect (Groq, Google Gemini, OpenRouter or Cohere, with your own key)
+> • Snap, move and center the window you are using
+>
 > Quick files
 > • Press Tab for your clipboard history and recent screenshots, and copy any of them again
 >
@@ -199,10 +207,17 @@ At least one, up to ten: PNG, 1366×768 or larger (1920×1080 is best). Good one
 > • A small badge right at your text cursor when Caps Lock is on, as on a Mac
 >
 > Private by design
-> • Your searches, files and clipboard stay on your PC
+> • Your searches, files, clipboard and snippets stay on your PC. Quick AI sends a question only when you ask it, to the AI service you connected
+> • Super Snippet reads keys only to spot your keywords, and never saves or sends what you type
 > • Optional anonymous usage statistics that never include what you search or open
 
-**What's new in this version**: the release notes of that version. They are the text at the top of its GitHub release (`https://github.com/sanjitsingha/lumio/releases/tag/v<version>`), or run `git tag -l v<version> -n99`. For the first Store release, whose GitHub notes only matter to existing users, use this instead:
+**What's new in 0.1.38** (the release notes without Download Any, which the Store's copy leaves out):
+
+```
+New apps in Lummo, which you add or remove in Addons: Super Snippet expands a keyword you type anywhere into your snippet, and Auto Quit closes the apps you choose when you are done with them. Quick AI answers questions in Spotlight, and the window manager snaps, moves and centers the window you are using. The Windows key opens Lummo (change it in Settings → Shortcut), and Restore Windows Settings puts back every Windows setting Lummo changed. Quick files is now a list with a preview, and folders show their own icon.
+```
+
+**What's new in other versions**: the release notes of that version. They are the text at the top of its GitHub release (`https://github.com/sanjitsingha/lumio/releases/tag/v<version>`), or run `git tag -l v<version> -n99`. For the first Store release, whose GitHub notes only matter to existing users, use this instead:
 
 ```
 First release on the Microsoft Store.
@@ -226,6 +241,9 @@ Dark mode, taskbar and File Explorer settings in a keystroke
 Window snapping, centering and always on top
 An alias and a hotkey for any command or app
 Clipboard history and recent screenshots
+Super Snippet: text expansion in any app
+Auto Quit: close apps you are done with
+Quick AI answers with your own AI key
 Calculator, currency and unit answers
 Caps Lock indicator at the text cursor
 Light and dark, follows Windows
