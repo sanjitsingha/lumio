@@ -5,6 +5,9 @@ import AddonsPane from "../src/components/settings/panes/AddonsPane";
 // this copy of Lummo, as `get_platform_info` describes it
 const platform = vi.hoisted(() => ({ current: null }));
 vi.mock("../src/hooks/usePlatform", () => ({ usePlatform: () => platform.current }));
+// no backend here: settings as they start, Download Any's tools not yet known
+vi.mock("../src/hooks/useSettings", () => ({ useSettings: () => null, useUpdateSettings: () => vi.fn() }));
+vi.mock("../src/hooks/useDownloadAny", () => ({ useDownloadAny: () => [null, vi.fn()] }));
 
 afterEach(() => {
   cleanup();
