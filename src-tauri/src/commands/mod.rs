@@ -7,6 +7,7 @@ pub mod currency;
 pub mod download_any;
 pub mod auto_quit;
 pub mod focus;
+pub mod key_click;
 pub mod screenshots;
 pub mod search;
 pub mod settings;

@@ -52,6 +52,8 @@ const COMMANDS: &[&str] = &[
     // system
     "get_platform_info",
     "get_auto_quit_status",
+    // Key Click
+    "show_click_labels",
     // Download Any
     "get_download_any",
     "set_up_download_any",

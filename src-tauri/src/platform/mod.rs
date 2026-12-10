@@ -19,8 +19,8 @@ use self::windows as imp;
 compile_error!("Lummo supports Linux and Windows only.");
 
 pub use imp::{
-    alert, appearance, apps, auto_quit, autostart, browser, capslock, caret, cursor, file_dialog, ime, launch,
-    overlay, quick_actions, secrets, system_settings,
+    alert, appearance, apps, auto_quit, autostart, browser, capslock, caret, cursor, file_dialog, ime, key_click,
+    launch, overlay, quick_actions, secrets, system_settings,
 };
 
 /// What is said when a timer is over.

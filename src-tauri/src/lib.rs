@@ -20,6 +20,7 @@ mod events;
 mod focus;
 #[cfg(test)]
 mod integration_tests;
+mod key_click;
 mod platform;
 mod screenshots;
 mod search;
@@ -180,16 +181,19 @@ fn setup(app: &mut tauri::App, launch: cli::Launch, plugin_map: PluginShortcutMa
     let (open_handle, status_handle) = (handle.clone(), handle.clone());
     let inbuilt = Arc::new(InbuiltProvider::new(
         Arc::new(move |id, video, view| match (id, view) {
+            // not a page: the labels, on the window in front
+            (search::inbuilt::KEY_CLICK, Some(search::inbuilt::CLICK_WITH_KEYBOARD)) => key_click::show(&open_handle),
             // one of the app's pages: `supersnippet/new`
             (_, Some(view)) => window_manager::open_settings(&open_handle, Some(&format!("{id}/{view}"))),
             (search::inbuilt::DOWNLOAD_ANY, None) => download_any::open(&open_handle, video),
             (search::inbuilt::SUPER_SNIPPET, None) => snippets::open(&open_handle),
             (search::inbuilt::AUTO_QUIT, None) => window_manager::open_settings(&open_handle, Some("autoquit")),
+            (search::inbuilt::KEY_CLICK, None) => window_manager::open_settings(&open_handle, Some("keyclick")),
             _ => focus::open(&open_handle),
         }),
         Arc::new(move |id| match id {
             search::inbuilt::DOWNLOAD_ANY => download_any::status(&status_handle),
-            search::inbuilt::SUPER_SNIPPET | search::inbuilt::AUTO_QUIT => None,
+            search::inbuilt::SUPER_SNIPPET | search::inbuilt::AUTO_QUIT | search::inbuilt::KEY_CLICK => None,
             _ => focus::status(&status_handle),
         }),
     ));
@@ -373,6 +377,7 @@ pub fn run() {
             commands::capslock::get_capslock_support,
             commands::system::get_platform_info,
             commands::auto_quit::get_auto_quit_status,
+            commands::key_click::show_click_labels,
             commands::download_any::get_download_any,
             commands::download_any::set_up_download_any,
             commands::download_any::look_up_video,

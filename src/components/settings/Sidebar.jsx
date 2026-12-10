@@ -17,6 +17,8 @@ export const PANES = [
   // { id: "focus", label: "Focus", icon: "/inbuilt/focus.svg", color: true, app: true },
   { id: "downloadany", label: "Download Any", icon: "/inbuilt/downloadany.png", color: true, app: true },
   { id: "supersnippet", label: "Super Snippet", icon: "/inbuilt/supersnippet.png", color: true, app: true },
+  // not installed until Addons installs it (`addons.offered` in the settings)
+  { id: "keyclick", label: "Key Click", icon: "/inbuilt/keyclick.svg", color: true, app: true },
   // pinned to the foot of the sidebar
   { id: "about", label: "About", icon: "/settings-icons/about.svg", bottom: true },
 ];

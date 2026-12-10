@@ -22,6 +22,11 @@ pub const FOCUS: &str = "focus";
 pub const DOWNLOAD_ANY: &str = "downloadany";
 pub const SUPER_SNIPPET: &str = "supersnippet";
 pub const AUTO_QUIT: &str = "autoquit";
+pub const KEY_CLICK: &str = "keyclick";
+
+/// The apps the Linux copy leaves out for now: Key Click reads windows through
+/// UI Automation, which Linux does not have (AT-SPI is its way there).
+pub const NOT_ON_LINUX_YET: &[&str] = &[KEY_CLICK];
 
 /// The apps the Microsoft Store's copy leaves out. Download Any downloads yt-dlp
 /// and FFmpeg after install and mostly downloads from YouTube, which the Store's
@@ -29,9 +34,13 @@ pub const AUTO_QUIT: &str = "autoquit";
 /// put at risk; its tools folder would also be virtualized in the package.
 pub const LEFT_OUT_OF_STORE: &[&str] = &[DOWNLOAD_ANY];
 
-/// The apps this copy of Lummo leaves out: none, or [`LEFT_OUT_OF_STORE`] in the Store's copy.
-/// They are nowhere: not in Spotlight, Settings, Addons or the Shortcut page.
+/// The apps this copy of Lummo leaves out: none, [`LEFT_OUT_OF_STORE`] in the
+/// Store's copy, or [`NOT_ON_LINUX_YET`] on Linux. They are nowhere: not in
+/// Spotlight, Settings, Addons or the Shortcut page.
 pub fn unavailable() -> &'static [&'static str] {
+    if cfg!(target_os = "linux") {
+        return NOT_ON_LINUX_YET;
+    }
     if crate::platform::from_store() { LEFT_OUT_OF_STORE } else { &[] }
 }
 
@@ -78,6 +87,24 @@ pub static INBUILT: &[InbuiltApp] = &[
         description: "Quit Apps Automatically",
         keywords: &["quit apps", "close apps", "auto close", "app timer"],
     },
+    InbuiltApp {
+        id: KEY_CLICK,
+        shown: true,
+        name: "Key Click",
+        description: "Click with the Keyboard",
+        keywords: &[
+            "click",
+            "keyboard click",
+            "click buttons",
+            "no mouse",
+            "mouseless",
+            "hints",
+            "link hints",
+            "vimium",
+            "homerow",
+            "shortcat",
+        ],
+    },
 ];
 
 /// A page of an app of [`INBUILT`], with an alias and a hotkey of its own:
@@ -94,7 +121,12 @@ pub static INBUILT_ACTIONS: &[InbuiltAction] = &[
     InbuiltAction { app: DOWNLOAD_ANY, view: "new", name: "New Download" },
     InbuiltAction { app: DOWNLOAD_ANY, view: "history", name: "Download History" },
     InbuiltAction { app: AUTO_QUIT, view: "apps", name: "Apps to Quit" },
+    // labels the window in front, rather than opening a page (`key_click::show`)
+    InbuiltAction { app: KEY_CLICK, view: CLICK_WITH_KEYBOARD, name: "Click with Keyboard" },
 ];
+
+/// The view of Key Click that labels the window in front: `lummo:keyclick/labels`.
+pub const CLICK_WITH_KEYBOARD: &str = "labels";
 
 impl InbuiltAction {
     /// Its local id: `supersnippet/new`.

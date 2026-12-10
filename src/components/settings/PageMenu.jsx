@@ -92,7 +92,8 @@ export function PageMenu({ label, entries }) {
  * Uninstall, at the window's bottom right of an app's page, just before its
  * help button. It asks first, and whether to erase the app's data too
  * (`erase`, which says what that is, and `onErase`, which does it); kept, the
- * data is there again once Addons installs the app again.
+ * data is there again once Addons installs the app again. An app that keeps
+ * nothing has no `erase`, and is not asked about it.
  */
 export function UninstallApp({ app, name, erase, onErase }) {
   const settings = useSettings();
@@ -139,15 +140,17 @@ export function UninstallApp({ app, name, erase, onErase }) {
               <p className="mt-1.5 text-[12.5px] leading-[18px] text-secondary">
                 {name} leaves Lummo: the sidebar, Spotlight and its shortcuts. Install it again from Addons.
               </p>
-              <label className="mt-4 flex cursor-default items-start gap-2.5">
-                <span className="mt-[1px]">
-                  <Checkbox checked={erasing} onChange={setErasing} label={`Erase ${erase}`} />
-                </span>
-                <span className="text-[12.5px] leading-[18px] text-label">
-                  Erase {erase} too
-                  <span className="block text-[11.5px] text-secondary">{erasing ? "It cannot be brought back." : `Kept, ${erase} come back when you install it again.`}</span>
-                </span>
-              </label>
+              {erase && (
+                <label className="mt-4 flex cursor-default items-start gap-2.5">
+                  <span className="mt-[1px]">
+                    <Checkbox checked={erasing} onChange={setErasing} label={`Erase ${erase}`} />
+                  </span>
+                  <span className="text-[12.5px] leading-[18px] text-label">
+                    Erase {erase} too
+                    <span className="block text-[11.5px] text-secondary">{erasing ? "It cannot be brought back." : `Kept, ${erase} come back when you install it again.`}</span>
+                  </span>
+                </label>
+              )}
               <div className="mt-5 flex justify-end gap-2">
                 <button ref={cancel} type="button" onClick={() => setAsking(false)} className="h-[28px] rounded-[6px] bg-fill-strong px-3.5 text-[12.5px] text-label hover:bg-white/[0.16]">
                   Cancel

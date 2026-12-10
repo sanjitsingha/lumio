@@ -12,6 +12,7 @@ import AutoQuitPane from "../components/settings/panes/AutoQuitPane";
 import FocusPane from "../components/settings/panes/FocusPane";
 import DownloadAnyPane from "../components/settings/panes/DownloadAnyPane";
 import SuperSnippetPane from "../components/settings/panes/SuperSnippetPane";
+import KeyClickPane from "../components/settings/panes/KeyClickPane";
 import NotchPane from "../components/settings/panes/NotchPane";
 import About from "./About";
 import { Toaster } from "../components/common/Toaster";
@@ -67,6 +68,7 @@ export default function SettingsPage() {
     focus: <FocusPane />,
     downloadany: <DownloadAnyPane openAt={request.pane === "downloadany" ? request : null} />,
     supersnippet: <SuperSnippetPane openAt={request.pane === "supersnippet" ? request : null} />,
+    keyclick: <KeyClickPane />,
     notch: <NotchPane />,
     about: <About updates={updates} />,
   }[shownPane];

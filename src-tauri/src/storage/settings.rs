@@ -376,14 +376,30 @@ pub struct AppearanceSettings {
 }
 
 /// The apps of Lummo that can be removed (Addons installs them again).
-pub const ADDONS: &[&str] = &["autoquit", "downloadany", "supersnippet"];
+pub const ADDONS: &[&str] = &["autoquit", "downloadany", "supersnippet", "keyclick"];
+
+/// The apps that do not come installed: Addons installs them when asked.
+pub const NOT_PREINSTALLED: &[&str] = &["keyclick"];
 
 /// The apps removed from Lummo: they leave the sidebar and Spotlight and stop
 /// working; what they kept (rules, snippets, downloads) waits for a reinstall.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AddonsSettings {
     pub removed: Vec<String>,
+    /// The apps of [`NOT_PREINSTALLED`] these settings have had removed once,
+    /// when they were new to them: one that is not here yet is removed, so it
+    /// waits in Addons, and stays installed once the user installs it.
+    /// (A field of its own: settings saved before it name none.)
+    #[serde(default)]
+    pub offered: Vec<String>,
+}
+
+impl Default for AddonsSettings {
+    fn default() -> Self {
+        let apps = || NOT_PREINSTALLED.iter().map(|app| app.to_string()).collect();
+        Self { removed: apps(), offered: apps() }
+    }
 }
 
 impl AddonsSettings {
@@ -391,10 +407,21 @@ impl AddonsSettings {
         self.removed.iter().any(|r| r == app)
     }
 
-    /// Only apps that can be removed, each once.
+    /// Only apps that can be removed, each once; an app that does not come
+    /// installed and is new to these settings is removed.
     fn sanitize(&mut self) {
         let mut seen = HashSet::new();
         self.removed.retain(|r| ADDONS.contains(&r.as_str()) && seen.insert(r.clone()));
+        let mut seen = HashSet::new();
+        self.offered.retain(|o| NOT_PREINSTALLED.contains(&o.as_str()) && seen.insert(o.clone()));
+        for app in NOT_PREINSTALLED {
+            if !self.offered.iter().any(|o| o == app) {
+                self.offered.push(app.to_string());
+                if !self.is_removed(app) {
+                    self.removed.push(app.to_string());
+                }
+            }
+        }
     }
 }
 
@@ -658,6 +685,7 @@ impl Settings {
         let mut off: Vec<&'static str> = ADDONS.iter().filter(gone).map(|a| match *a {
             "supersnippet" => "lummo:supersnippet",
             "downloadany" => "lummo:downloadany",
+            "keyclick" => "lummo:keyclick",
             _ => "lummo:autoquit",
         }).collect();
         if !self.super_snippet.enabled {
@@ -672,7 +700,8 @@ impl Settings {
         off
     }
 
-    /// Whether a command can run: Spotlight and its group are on, and so is the command.
+    /// Whether a command can run: Spotlight and its group are on, and so is
+    /// the command; one of an app of Lummo also needs the app installed.
     pub fn command_is_on(&self, id: &str) -> bool {
         let group = match id.split_once(':').map(|(provider, _)| provider) {
             Some("action") => self.spotlight.search_actions,
@@ -680,7 +709,15 @@ impl Settings {
             // applications, also those that are part of Lummo
             _ => self.spotlight.search_applications,
         };
-        self.spotlight.enabled && group && !self.commands.disabled.iter().any(|d| d == id)
+        self.spotlight.enabled && group && !self.commands.disabled.iter().any(|d| d == id) && !self.app_gone(id)
+    }
+
+    /// Whether `id` (`lummo:keyclick/labels`) is a command of an app of Lummo
+    /// that is uninstalled or left out of this copy: its hotkeys go with it.
+    fn app_gone(&self, id: &str) -> bool {
+        let Some(local) = id.strip_prefix("lummo:") else { return false };
+        let app = local.split('/').next().unwrap_or(local);
+        self.addons.is_removed(app) || crate::search::inbuilt::unavailable().contains(&app)
     }
 }
 
@@ -1111,11 +1148,31 @@ mod tests {
     }
 
     #[test]
+    fn an_app_that_does_not_come_installed_waits_in_addons_until_installed() {
+        assert!(Settings::default().addons.is_removed("keyclick"), "new settings");
+        // settings saved before Key Click was part of Lummo
+        let mut older: Settings = serde_json::from_value(json!({ "addons": { "removed": ["autoquit"] } })).unwrap();
+        let _ = older.sanitize();
+        assert_eq!(older.addons.removed, ["autoquit", "keyclick"]);
+        // installed from Addons, it stays installed
+        let installed = apply_patch(&older, &json!({ "addons": { "removed": ["autoquit"] } })).unwrap();
+        assert!(!installed.addons.is_removed("keyclick"));
+        let later = apply_patch(&installed, &json!({ "general": {} })).unwrap();
+        assert!(!later.addons.is_removed("keyclick"));
+        // an uninstalled app's hotkeys are released with it
+        assert!(!older.command_is_on("lummo:autoquit/apps") && Settings::default().command_is_on("lummo:autoquit/apps"));
+        if !cfg!(target_os = "linux") {
+            assert!(!older.command_is_on("lummo:keyclick/labels") && installed.command_is_on("lummo:keyclick/labels"));
+        }
+    }
+
+    #[test]
     fn an_app_left_out_of_this_copy_is_off_whatever_the_settings_say() {
         let s = Settings::default();
         assert!(s.download_any.enabled && !s.addons.is_removed("downloadany"));
-        assert_eq!(s.inbuilt_off_in(&["downloadany"]), ["lummo:downloadany"]);
-        assert!(s.inbuilt_off_in(&[]).is_empty());
+        // Key Click does not come installed: it waits in Addons
+        assert_eq!(s.inbuilt_off_in(&["downloadany"]), ["lummo:downloadany", "lummo:keyclick"]);
+        assert_eq!(s.inbuilt_off_in(&[]), ["lummo:keyclick"]);
     }
 
     #[test]

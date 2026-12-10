@@ -34,6 +34,7 @@
     "allow-open-ai-key-page",
     "allow-get-platform-info",
     "allow-get-auto-quit-status",
+    "allow-show-click-labels",
     "allow-get-download-any",
     "allow-set-up-download-any",
     "allow-look-up-video",

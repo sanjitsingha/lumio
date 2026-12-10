@@ -79,6 +79,7 @@ pub async fn execute_result(
         let name = match app {
             "lummo:downloadany" => "Download Any",
             "lummo:autoquit" => "Auto Quit",
+            "lummo:keyclick" => "Key Click",
             _ => "Super Snippet",
         };
         return Err(AppError::Invalid(format!("{name} is turned off.")));

@@ -9,6 +9,7 @@ import { useDownloadAny } from "../../../hooks/useDownloadAny";
 import { usePlatform } from "../../../hooks/usePlatform";
 import { api, errorMessage } from "../../../services/tauri";
 import { setupLine } from "../../../utils/downloadAny";
+import { CLICK_WITH_KEYBOARD, DEFAULT_HOTKEY } from "../../../utils/keyClick";
 
 const pane = PANES.find((p) => p.id === "addons");
 /** The apps, in the sidebar's order. */
@@ -69,9 +70,25 @@ const ADDONS = {
       ["Tags and pins", "Sort snippets with tags and pin the ones you use most."],
     ],
   },
+  keyclick: {
+    about: "Click with the Keyboard",
+    price: "Free",
+    description:
+      "Key Click puts a short label on every button, link, tab and field of the window in front. Type a label and Lummo clicks it, so you can use your apps without reaching for the mouse.",
+    features: [
+      ["Any app", "Works in File Explorer, Settings, Office, browsers and most other apps."],
+      ["A letter or two", "Labels use the keys under your fingers, so any click is a keystroke or two away."],
+      ["Right-click too", "Hold Shift as you type a label to right-click what it is on."],
+      ["Menus", "Open a menu, press the hotkey again, and its items get labels too."],
+      ["Your hotkey", "Press Ctrl+Alt+Space in any app, or choose your own hotkey."],
+    ],
+  },
 };
+/** The hotkey an app gets when it is installed, if it has none and the hotkey is free. */
+const INSTALL_HOTKEYS = { keyclick: [CLICK_WITH_KEYBOARD, DEFAULT_HOTKEY] };
 // Every app is built into Lummo and installed unless it was uninstalled
-// (Settings → its page → Uninstall), which `addons.removed` keeps.
+// (Settings → its page → Uninstall), which `addons.removed` keeps; Key Click
+// is not installed until it is installed here (`addons.offered`).
 /** The app whose page is open, kept while other pages are shown. */
 let keptOpen = null;
 
@@ -167,8 +184,11 @@ function AddonPage({ app, onBack, onOpen }) {
       return;
     }
     // the others are part of Lummo already: a moment, then they are there
-    setTimeout(() => {
-      listed();
+    setTimeout(async () => {
+      await listed();
+      const [slot, hotkey] = INSTALL_HOTKEYS[app.id] ?? [];
+      // a hotkey taken by another command, or by another app, is left to the user to choose
+      if (slot && !settings?.shortcuts?.bindings?.[slot]) await api.setShortcut(slot, hotkey).catch(() => {});
       setInstalling(false);
     }, 1200);
   };

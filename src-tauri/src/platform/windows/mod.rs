@@ -12,6 +12,7 @@ pub mod cursor;
 pub mod file_dialog;
 pub mod ime;
 mod jump_list;
+pub mod key_click;
 pub mod launch;
 pub mod overlay;
 pub mod quick_actions;

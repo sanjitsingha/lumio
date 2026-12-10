@@ -14,6 +14,7 @@ pub mod file_dialog;
 pub mod gala;
 pub mod icon_theme;
 pub mod ime;
+pub mod key_click;
 pub mod keybindings;
 pub mod launch;
 pub mod overlay;

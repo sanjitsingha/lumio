@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-show-click-labels"
+description = "Enables the show_click_labels command without any pre-configured scope."
+commands.allow = ["show_click_labels"]
+
+[[permission]]
+identifier = "deny-show-click-labels"
+description = "Denies the show_click_labels command without any pre-configured scope."
+commands.deny = ["show_click_labels"]
