@@ -148,6 +148,60 @@ Paste this in the **unvirtualizedResources** box. If the box is too short for it
 >
 > **Formal assurance:** confirmed. unvirtualizedResources is used only for the values enumerated above. It is not used for unrelated HKCU areas, HKLM, system files, services, scheduled tasks or other applications' data. File system virtualization stays on.
 
+#### Answer to the report of December 15, 2026
+
+The second request (the text above, with 0.1.38) was denied too. The report asked for exactly two things: the DWORD values inside the four keys, and why standard APIs or less privileged ways cannot do it. The text above had the values but never answered the second question.
+
+**Partner Center allows 500 characters** in each capability box and in *Notes for certification*, and cuts off the rest without saying so. So the long text above never reached the reviewer whole. On 2026-12-15 the same 0.1.38 package was resubmitted with these two texts, each under 500 characters:
+
+- **unvirtualizedResources** box:
+  > Dec 15, 2026 report. 1) Exact values (why no API: see Notes). Only these HKCU REG_DWORD values: Personalize: AppsUseLightTheme, SystemUsesLightTheme, EnableTransparency, ColorPrevalence (0/1). Explorer\Advanced: TaskbarAl, ShowTaskViewButton, ShowSecondsInSystemClock, Start_TrackDocs, UseCompactMode, HideFileExt, ShowSuperHidden, AutoCheckSelect (0/1); LaunchTo, Hidden (1/2). Search: SearchboxTaskbarMode (0/1/2). GameBar: AutoGameModeEnabled (0/1).
+- **Notes for certification**:
+  > 2) Why no standard API: none sets these. UISettings only reads them; Settings itself writes these same values. SHGetSetSettings (hidden files, extensions, check boxes) writes them from our process, so virtualization redirects it. Opening Settings, .theme files and Group Policy can't make a one-step switch. No HKLM or Policies writes. Originals are saved; "Restore Windows Settings" undoes all. Test on Win 11: Windows key, type "use dark mode", Enter; then "restore windows settings".
+
+If this is denied as well, drop `unvirtualizedResources` from the Store package: its switches then open their Settings page, as in 0.1.37.
+
+The full answer, for reference (too long for Partner Center):
+
+> **unvirtualizedResources: reconsideration, answering the two questions of the certification report of December 15, 2026 (Product ID 9PKXC6GHCH74).**
+>
+> **1. The exact registry DWORD values.** Lummo writes only these 16 REG_DWORD values, all under HKEY_CURRENT_USER. It writes no other value and no subkey of the four excluded keys, and only the data shown:
+>
+> `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`
+> - AppsUseLightTheme: 0 or 1
+> - SystemUsesLightTheme: 0 or 1
+> - EnableTransparency: 0 or 1
+> - ColorPrevalence: 0 or 1
+>
+> `Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced`
+> - TaskbarAl: 0 or 1
+> - ShowTaskViewButton: 0 or 1
+> - ShowSecondsInSystemClock: 0 or 1
+> - Start_TrackDocs: 0 or 1
+> - UseCompactMode: 0 or 1
+> - LaunchTo: 1 or 2
+> - Hidden: 1 or 2 (written by SHGetSetSettings)
+> - HideFileExt: 0 or 1 (written by SHGetSetSettings)
+> - ShowSuperHidden: 0 or 1 (written by SHGetSetSettings)
+> - AutoCheckSelect: 0 or 1 (written by SHGetSetSettings)
+>
+> `Software\Microsoft\Windows\CurrentVersion\Search`
+> - SearchboxTaskbarMode: 0, 1 or 2
+>
+> `Software\Microsoft\GameBar`
+> - AutoGameModeEnabled: 0 or 1
+>
+> A value is written only when the user runs its command by name (for example "Use Dark Mode"), one setting per command. Lummo records each original value before its first change, and the "Restore Windows Settings" command puts all of them back.
+>
+> **2. Why standard Windows APIs or less privileged alternatives cannot do this.**
+> - **There is no public API that changes these settings.** `Windows.UI.ViewManagement.UISettings` and the theme APIs only read light or dark mode, transparency and accent color. No API sets taskbar alignment, the Task View button, clock seconds, the taskbar search mode, recent files, File Explorer's compact view or start folder, or Game Mode. Windows' own Settings app changes them by writing these same per-user values and broadcasting `WM_SETTINGCHANGE`, which is what Lummo does.
+> - **Where a documented API exists, Lummo uses it, and it still needs the exclusion.** Hidden files, file name extensions, protected system files and item check boxes go through `SHGetSetSettings`. That function runs inside Lummo's own process and saves the setting into the `Explorer\Advanced` values above. In a packaged app, registry virtualization redirects that write to the package's private copy, so File Explorer never sees the change.
+> - **The less privileged alternatives do not do the job:**
+>   - Opening the Settings page (`ms-settings:colors`, `ms-settings:taskbar`, `ms-settings:gaming-gamemode` and others) turns a one-step command into a manual search through Settings, which is the work Lummo exists to save. Lummo already falls back to it on Windows 10, and always for camera, microphone and location.
+>   - A `.theme` file replaces the wallpaper, sounds, cursors and colors together and opens Settings. It cannot switch only light or dark mode, and it does not cover the taskbar, File Explorer or Game Mode.
+>   - Group Policy and MDM need administrator rights or a managed device, and Lummo writes neither.
+> - **So four ExcludedKeys on Windows 11 are the narrowest way.** File system virtualization stays on. Nothing is written under HKLM or `HKCU\Software\Policies`. Every value is one the user can also change in Settings or File Explorer Options.
+
 ### Notes for certification
 
 Paste this in **Submission options › Notes for certification**. It is for 0.1.38 and later, where the Windows key opens Lummo; 0.1.37 and earlier use Alt+Space:

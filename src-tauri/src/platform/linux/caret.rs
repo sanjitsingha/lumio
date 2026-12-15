@@ -29,31 +29,31 @@ use super::gala::{self, FocusedWindow};
 use super::session::{self, SessionType};
 use crate::capslock::geometry::Rect;
 
-const REGISTRY: &str = "org.a11y.atspi.Registry";
-const ROOT_PATH: &str = "/org/a11y/atspi/accessible/root";
+pub(super) const REGISTRY: &str = "org.a11y.atspi.Registry";
+pub(super) const ROOT_PATH: &str = "/org/a11y/atspi/accessible/root";
 const NULL_PATH: &str = "/org/a11y/atspi/null";
-const ACCESSIBLE: &str = "org.a11y.atspi.Accessible";
-const COMPONENT: &str = "org.a11y.atspi.Component";
+pub(super) const ACCESSIBLE: &str = "org.a11y.atspi.Accessible";
+pub(super) const COMPONENT: &str = "org.a11y.atspi.Component";
 const TEXT: &str = "org.a11y.atspi.Text";
-const COLLECTION: &str = "org.a11y.atspi.Collection";
+pub(super) const COLLECTION: &str = "org.a11y.atspi.Collection";
 const HYPERTEXT: &str = "org.a11y.atspi.Hypertext";
 const HYPERLINK: &str = "org.a11y.atspi.Hyperlink";
 /// The character standing for an embedded object (a child) in a text.
 const EMBEDDED_OBJECT: &str = "\u{FFFC}";
 /// How deep rich editors nest the object that holds the caret.
 const MAX_EMBEDDING: usize = 12;
-const COORD_SCREEN: u32 = 0;
-const COORD_WINDOW: u32 = 1;
-const MATCH_ALL: i32 = 1;
-const MATCH_ANY: i32 = 2;
-const SORT_CANONICAL: u32 = 1;
+pub(super) const COORD_SCREEN: u32 = 0;
+pub(super) const COORD_WINDOW: u32 = 1;
+pub(super) const MATCH_ALL: i32 = 1;
+pub(super) const MATCH_ANY: i32 = 2;
+pub(super) const SORT_CANONICAL: u32 = 1;
 
 // AtspiStateType bit numbers
 const ACTIVE: u32 = 1;
-const EDITABLE: u32 = 7;
+pub(super) const EDITABLE: u32 = 7;
 const FOCUSED: u32 = 12;
-const SHOWING: u32 = 25;
-const VISIBLE: u32 = 30;
+pub(super) const SHOWING: u32 = 25;
+pub(super) const VISIBLE: u32 = 30;
 const MANAGES_DESCENDANTS: u32 = 31;
 
 /// Per call: an app that hangs must not stall the indicator.
@@ -120,9 +120,9 @@ fn connect() -> Result<gio::DBusConnection, String> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Obj {
-    bus: String,
-    path: String,
+pub(super) struct Obj {
+    pub(super) bus: String,
+    pub(super) path: String,
 }
 
 impl Obj {
@@ -131,7 +131,7 @@ impl Obj {
     }
 }
 
-fn has(state: u64, bit: u32) -> bool {
+pub(super) fn has(state: u64, bit: u32) -> bool {
     state & (1 << bit) != 0
 }
 
@@ -218,6 +218,17 @@ impl CaretTracker {
     /// Whether the connection to the accessibility bus is still open. It
     /// closes when the bus goes away (its service restarted), and every
     /// lookup fails from then on.
+    /// The connection to the accessibility bus, for calls made many at once.
+    pub(super) fn bus(&self) -> &gio::DBusConnection {
+        &self.a11y
+    }
+
+    /// Whether this is a Wayland session, where apps do not know where their
+    /// windows are.
+    pub(super) fn wayland(&self) -> bool {
+        self.wayland
+    }
+
     pub fn is_connected(&self) -> bool {
         !self.a11y.is_closed()
     }
@@ -287,7 +298,7 @@ impl CaretTracker {
         Some(geometry)
     }
 
-    fn focused_window(&self) -> Option<FocusedWindow> {
+    pub(super) fn focused_window(&self) -> Option<FocusedWindow> {
         let focused = || self.session_bus.as_ref().and_then(gala::focused_window);
         // right after a focus change Gala can briefly report no focused window
         focused().or_else(|| {
@@ -300,7 +311,7 @@ impl CaretTracker {
     /// knows the focused window, so its title is matched: Chromium sets the
     /// active flag late after a window is focused and keeps it on background
     /// windows. Active windows are tried first.
-    fn focused_windows(&self, focus: Option<&FocusedWindow>) -> Vec<Obj> {
+    pub(super) fn focused_windows(&self, focus: Option<&FocusedWindow>) -> Vec<Obj> {
         let all: Vec<Obj> = self.children(&Obj::root()).iter().flat_map(|app| self.children(app)).collect();
         let (active, inactive): (Vec<Obj>, Vec<Obj>) = all.into_iter().partition(|w| has(self.state(w), ACTIVE));
         match focus {
@@ -677,14 +688,14 @@ impl CaretTracker {
         self.extents_in(obj, COORD_SCREEN)
     }
 
-    fn extents_in(&self, obj: &Obj, coords: u32) -> Option<Rect> {
+    pub(super) fn extents_in(&self, obj: &Obj, coords: u32) -> Option<Rect> {
         let reply = self.call(obj, COMPONENT, "GetExtents", Some((coords,).to_variant()), "((iiii))")?;
         let ((x, y, width, height),) = reply.get::<((i32, i32, i32, i32),)>()?;
         Some(Rect { x, y, width, height })
     }
 
     /// Visible actors below Gala's stage with their depth, in stacking order.
-    fn gala_actors(&mut self) -> Option<Vec<(usize, Rect)>> {
+    pub(super) fn gala_actors(&mut self) -> Option<Vec<(usize, Rect)>> {
         let gala = match self.gala.clone() {
             Some(g) => g,
             None => {
@@ -717,7 +728,7 @@ impl CaretTracker {
         }
     }
 
-    fn call(&self, obj: &Obj, iface: &str, method: &str, args: Option<glib::Variant>, reply: &str) -> Option<glib::Variant> {
+    pub(super) fn call(&self, obj: &Obj, iface: &str, method: &str, args: Option<glib::Variant>, reply: &str) -> Option<glib::Variant> {
         self.a11y
             .call_sync(
                 Some(&obj.bus),
@@ -733,18 +744,18 @@ impl CaretTracker {
             .ok()
     }
 
-    fn children(&self, obj: &Obj) -> Vec<Obj> {
+    pub(super) fn children(&self, obj: &Obj) -> Vec<Obj> {
         self.call(obj, ACCESSIBLE, "GetChildren", None, "(a(so))").map(|r| refs(&r.child_value(0))).unwrap_or_default()
     }
 
-    fn state(&self, obj: &Obj) -> u64 {
+    pub(super) fn state(&self, obj: &Obj) -> u64 {
         self.call(obj, ACCESSIBLE, "GetState", None, "(au)")
             .and_then(|v| v.child_value(0).get::<Vec<u32>>())
             .map(|words| words.iter().take(2).enumerate().fold(0u64, |acc, (i, w)| acc | (*w as u64) << (32 * i)))
             .unwrap_or(0)
     }
 
-    fn property(&self, obj: &Obj, iface: &str, name: &str) -> Option<glib::Variant> {
+    pub(super) fn property(&self, obj: &Obj, iface: &str, name: &str) -> Option<glib::Variant> {
         let reply = self.call(obj, "org.freedesktop.DBus.Properties", "Get", Some((iface, name).to_variant()), "(v)")?;
         reply.child_value(0).as_variant()
     }
@@ -757,7 +768,7 @@ impl CaretTracker {
         self.property(obj, ACCESSIBLE, "Name").and_then(|v| v.get::<String>()).unwrap_or_default()
     }
 
-    fn role_name(&self, obj: &Obj) -> String {
+    pub(super) fn role_name(&self, obj: &Obj) -> String {
         self.call(obj, ACCESSIBLE, "GetRoleName", None, "(s)")
             .and_then(|v| v.get::<(String,)>())
             .map(|(s,)| s)
@@ -766,14 +777,14 @@ impl CaretTracker {
 }
 
 /// An object reference `(so)`; `None` for the null object.
-fn reference(v: &glib::Variant) -> Option<Obj> {
+pub(super) fn reference(v: &glib::Variant) -> Option<Obj> {
     let bus = v.try_child_value(0)?.str()?.to_string();
     let path = v.try_child_value(1)?.str()?.to_string();
     (!bus.is_empty() && path != NULL_PATH).then_some(Obj { bus, path })
 }
 
 /// A list of object references `a(so)`.
-fn refs(list: &glib::Variant) -> Vec<Obj> {
+pub(super) fn refs(list: &glib::Variant) -> Vec<Obj> {
     (0..list.n_children()).filter_map(|i| reference(&list.child_value(i))).collect()
 }
 
@@ -787,7 +798,7 @@ fn same_window(accessible_name: &str, title: &str) -> bool {
 
 /// How much a toolkit scales its window size relative to Gala's actor: 1.2
 /// for Chromium with a 0.83 text scaling factor, otherwise 1.
-fn toolkit_scale(surface: Rect, actor: Rect) -> f64 {
+pub(super) fn toolkit_scale(surface: Rect, actor: Rect) -> f64 {
     let scale = if actor.width > 0 { surface.width as f64 / actor.width as f64 } else { 1.0 };
     if (scale - 1.0).abs() < 0.01 {
         1.0
@@ -798,7 +809,7 @@ fn toolkit_scale(surface: Rect, actor: Rect) -> f64 {
 
 /// The topmost actor that can hold a window frame of this size with its
 /// shadows (for toolkits that report only the frame).
-fn actor_around_frame(actors: &[(usize, Rect)], (fw, fh): (i32, i32)) -> Option<Rect> {
+pub(super) fn actor_around_frame(actors: &[(usize, Rect)], (fw, fh): (i32, i32)) -> Option<Rect> {
     let fits = |r: &Rect| (fw..=fw + MAX_SHADOW).contains(&r.width) && (fh..=fh + MAX_SHADOW).contains(&r.height);
     // deepest level first: window actors sit below the stage's full-screen panels
     let depth = actors.iter().filter(|(_, r)| fits(r)).map(|(d, _)| *d).max()?;
@@ -883,7 +894,7 @@ fn field_caret(field: Rect, empty: bool) -> Option<Rect> {
 /// A toolkit that reports exactly the frame (GTK 4) in a window with a
 /// shadow has no matching actor: its frame sits inside the actor at an
 /// unknown, uneven inset, so no position is better than a wrong one.
-fn pick_window_actor(actors: &[(usize, Rect)], surface: (i32, i32), frame: Option<(i32, i32)>) -> Option<Rect> {
+pub(super) fn pick_window_actor(actors: &[(usize, Rect)], surface: (i32, i32), frame: Option<(i32, i32)>) -> Option<Rect> {
     let frame = frame.filter(|f| *f != surface);
     let exact = |r: &Rect| (r.width, r.height) == surface;
     let around_frame = |r: &Rect| {

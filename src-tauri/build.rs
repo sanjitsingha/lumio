@@ -54,6 +54,8 @@ const COMMANDS: &[&str] = &[
     "get_auto_quit_status",
     // Key Click
     "show_click_labels",
+    "get_browser_access",
+    "set_browser_access",
     // Download Any
     "get_download_any",
     "set_up_download_any",

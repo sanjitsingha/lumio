@@ -44,7 +44,7 @@ import { api, errorMessage } from "../../../services/tauri";
 import { toast } from "../../../stores/toastStore";
 import {
   FORMATS,
-  KEYWORD_PREFIX,
+  KEYWORD_PREFIXES,
   MAX_TEXT,
   PLACEHOLDERS,
   allTags,
@@ -953,11 +953,18 @@ export function Editor({ editing, onChange, onDone, compact = false, onError = (
         <label htmlFor={ids.keyword} className="mb-1.5 block text-[12px] text-secondary">
           Keyword
         </label>
-        {/* every keyword starts with the "/" before the box; a click on it goes to the box */}
+        {/* a keyword starts with the character picked before the box ("/" unless another
+            is picked); a click elsewhere in the box goes to the text */}
         <div onClick={() => fieldRefs.keyword.current?.focus()} className={cx(INPUT, "flex cursor-text items-center")}>
           {/* a little space after it, so the keyword does not run into it */}
-          <span aria-hidden className="mr-1.5 shrink-0 text-secondary">
-            {KEYWORD_PREFIX}
+          <span onClick={(e) => e.stopPropagation()} className="mr-1.5 flex shrink-0 items-center border-r-[0.5px] border-separator-strong pr-1.5">
+            <Select
+              value={form.prefix}
+              options={KEYWORD_PREFIXES.map((p) => ({ value: p, label: p }))}
+              onChange={(p) => set("prefix", p)}
+              label="Keyword starts with"
+              buttonClassName="h-[18px] font-mono"
+            />
           </span>
           <input
             id={ids.keyword}
@@ -970,9 +977,12 @@ export function Editor({ editing, onChange, onDone, compact = false, onError = (
             className="min-w-0 flex-1 bg-transparent text-[13px] text-label outline-none"
           />
           <span id={`${ids.keyword}-prefix`} className="sr-only">
-            Starts with {KEYWORD_PREFIX}
+            Starts with {form.prefix}
           </span>
         </div>
+        <p className="mt-1 text-[11.5px] leading-[15px] text-tertiary">
+          Gmail and some other apps open a menu of their own when you type /. Start keywords with ; or ~ to keep out of their way.
+        </p>
         <Problems warnings={warnings("keyword")} />
       </div>
 

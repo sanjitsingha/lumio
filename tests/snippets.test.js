@@ -72,7 +72,7 @@ describe("Super Snippet rows and the editor", () => {
 
   it("turns a snippet into a form and the form into a draft", () => {
     const form = formOf(LIBRARY[2]);
-    expect(form).toEqual({ name: "Thanks reply", keyword: "", tags: "work, replies", text: LIBRARY[2].text });
+    expect(form).toEqual({ name: "Thanks reply", prefix: "/", keyword: "", tags: "work, replies", text: LIBRARY[2].text });
     expect(draftOf({ ...form, keyword: "  ", tags: " a, , b ,a" }, "id1")).toEqual({
       id: "id1",
       name: "Thanks reply",
@@ -94,6 +94,24 @@ describe("Super Snippet rows and the editor", () => {
     // what is typed after it, trimmed; an empty box is no keyword, not a lone "/"
     expect(draftOf({ ...formOf(null), keyword: " sig " }).keyword).toBe("/sig");
     expect(draftOf({ ...formOf(null), keyword: "  " }).keyword).toBeNull();
+  });
+
+  it("lets a keyword start with ; or ~ in place of /", () => {
+    for (const keyword of [";addr", "~addr"]) {
+      const saved = snippet("Address", { keyword });
+      expect(formOf(saved)).toMatchObject({ prefix: keyword[0], keyword: "addr" });
+      expect(draftOf(formOf(saved)).keyword).toBe(keyword);
+      expect(isChanged(formOf(saved), saved)).toBe(false);
+    }
+    // a new snippet starts with "/"; picking another changes the keyword saved
+    expect(formOf(null).prefix).toBe("/");
+    expect(draftOf({ ...formOf(null), prefix: ";", keyword: "sig" }).keyword).toBe(";sig");
+    const saved = snippet("Address", { keyword: "/addr" });
+    expect(isChanged({ ...formOf(saved), prefix: "~" }, saved)).toBe(true);
+    // with no keyword, the start alone is nothing to save
+    expect(isChanged({ ...formOf(null), prefix: ";" }, null)).toBe(false);
+    // a keyword saved with none of them keeps all its characters, after "/"
+    expect(formOf(snippet("Old", { keyword: "addr" }))).toMatchObject({ prefix: "/", keyword: "addr" });
   });
 
   it("sorts what the check found by field", () => {

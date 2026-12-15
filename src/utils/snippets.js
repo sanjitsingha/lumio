@@ -119,18 +119,25 @@ export const snippetCount = (n) => `${n.toLocaleString("en-US")} ${n === 1 ? "sn
 
 // ---- the editor's form ------------------------------------------------------
 
-/** What every keyword starts with: the editor shows it before the box, which holds the rest. */
-export const KEYWORD_PREFIX = "/";
+/**
+ * What a keyword can start with: the editor's dropdown before the box, which
+ * holds the rest. "/" unless the user picks another, as Gmail and other apps
+ * open a menu of their own when "/" is typed.
+ */
+export const KEYWORD_PREFIXES = ["/", ";", "~"];
+export const KEYWORD_PREFIX = KEYWORD_PREFIXES[0];
 
 /**
- * What the editor shows of a snippet (or a new one): its keyword without the
- * prefix, and tags as one line, "a, b".
+ * What the editor shows of a snippet (or a new one): the start of its keyword
+ * and the rest apart, and tags as one line, "a, b".
  */
 export function formOf(snippet) {
   const keyword = snippet?.keyword ?? "";
+  const prefix = KEYWORD_PREFIXES.find((p) => keyword.startsWith(p));
   return {
     name: snippet?.name ?? "",
-    keyword: keyword.startsWith(KEYWORD_PREFIX) ? keyword.slice(KEYWORD_PREFIX.length) : keyword,
+    prefix: prefix ?? KEYWORD_PREFIX,
+    keyword: prefix ? keyword.slice(prefix.length) : keyword,
     tags: (snippet?.tags ?? []).join(", "),
     text: snippet?.text ?? "",
   };
@@ -143,7 +150,7 @@ export function draftOf(form, id = null) {
     id,
     name: form.name,
     text: form.text,
-    keyword: keyword ? KEYWORD_PREFIX + keyword : null,
+    keyword: keyword ? (form.prefix ?? KEYWORD_PREFIX) + keyword : null,
     tags: form.tags
       .split(",")
       .map((t) => t.trim())
@@ -154,7 +161,12 @@ export function draftOf(form, id = null) {
 /** Whether the form says something other than `snippet` (or a new, empty one) does. */
 export function isChanged(form, snippet) {
   const saved = formOf(snippet);
-  return Object.keys(saved).some((k) => (k === "tags" ? draftOf(form).tags.join() !== draftOf(saved).tags.join() : form[k] !== saved[k]));
+  const differs = {
+    tags: () => draftOf(form).tags.join() !== draftOf(saved).tags.join(),
+    // only together with a keyword: alone it is not saved
+    prefix: () => draftOf(form).keyword !== draftOf(saved).keyword,
+  };
+  return Object.keys(saved).some((k) => (differs[k] ? differs[k]() : form[k] !== saved[k]));
 }
 
 /** The errors and warnings the check found for one field. */

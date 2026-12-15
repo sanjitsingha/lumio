@@ -76,7 +76,7 @@ const ADDONS = {
     description:
       "Key Click puts a short label on every button, link, tab and field of the window in front. Type a label and Lummo clicks it, so you can use your apps without reaching for the mouse.",
     features: [
-      ["Any app", "Works in File Explorer, Settings, Office, browsers and most other apps."],
+      ["Any app", "Works in file managers, settings, office apps, browsers and most other apps."],
       ["A letter or two", "Labels use the keys under your fingers, so any click is a keystroke or two away."],
       ["Right-click too", "Hold Shift as you type a label to right-click what it is on."],
       ["Menus", "Open a menu, press the hotkey again, and its items get labels too."],

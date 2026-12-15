@@ -35,6 +35,8 @@
     "allow-get-platform-info",
     "allow-get-auto-quit-status",
     "allow-show-click-labels",
+    "allow-get-browser-access",
+    "allow-set-browser-access",
     "allow-get-download-any",
     "allow-set-up-download-any",
     "allow-look-up-video",

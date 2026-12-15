@@ -142,6 +142,8 @@ fn same_place(a: &Rect, b: &Rect) -> bool {
 }
 
 /// Where a click on `place` goes: its middle.
+// Windows clicks at a point and joins windows; Linux clicks through AT-SPI
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn click_point(place: &Rect) -> (i32, i32) {
     (place.x + place.width / 2, place.y + place.height / 2)
 }
@@ -154,6 +156,8 @@ pub fn clip(a: &Rect, b: &Rect) -> Option<Rect> {
 }
 
 /// The smallest rectangle holding both.
+// Windows clicks at a point and joins windows; Linux clicks through AT-SPI
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn union(a: &Rect, b: &Rect) -> Rect {
     let (left, top) = (a.x.min(b.x), a.y.min(b.y));
     let (right, bottom) = ((a.x + a.width).max(b.x + b.width), (a.y + a.height).max(b.y + b.height));

@@ -232,6 +232,8 @@ fn setup(app: &mut tauri::App, launch: cli::Launch, plugin_map: PluginShortcutMa
     #[cfg(target_os = "linux")]
     {
         use tauri::Emitter;
+        // keys a crash left grabbed while Key Click's labels were shown
+        platform::linux::key_click::release_leftover_keys();
         let appearance_handle = handle.clone();
         platform::appearance::watch(move || {
             let _ = appearance_handle.emit(events::APPEARANCE_CHANGED, platform::appearance::read());
@@ -378,6 +380,8 @@ pub fn run() {
             commands::system::get_platform_info,
             commands::auto_quit::get_auto_quit_status,
             commands::key_click::show_click_labels,
+            commands::key_click::get_browser_access,
+            commands::key_click::set_browser_access,
             commands::download_any::get_download_any,
             commands::download_any::set_up_download_any,
             commands::download_any::look_up_video,

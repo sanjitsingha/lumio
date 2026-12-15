@@ -44,6 +44,9 @@ export const api = {
   getAutoQuitStatus: () => invoke("get_auto_quit_status"),
   /** Key Click's labels, on the window in front (the Settings window, from its page). */
   showClickLabels: () => invoke("show_click_labels"),
+  /** Linux: whether Chrome-type browsers show their buttons (null where that is no setting). */
+  getBrowserAccess: () => invoke("get_browser_access"),
+  setBrowserAccess: (on) => invoke("set_browser_access", { on }),
   getSystemAppearance: () => invoke("get_system_appearance"),
   getBrowsers: () => invoke("get_browsers"),
   clearCache: () => invoke("clear_cache"),

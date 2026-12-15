@@ -7,6 +7,9 @@
 //! * `--dev-run <command id>` runs a command the way its hotkey does
 //!   (`setting:bluetooth`), without adding it to the search history.
 //! * `--dev-answer-dialog <yes|no>` answers the question a command is asking.
+//! * `--dev-key-click-find <png> [title]` finds what Key Click would label in
+//!   a window (by title, or the one in front) and draws the labels to `<png>`,
+//!   showing nothing and grabbing no keys.
 //! * `--dev-a11y-drop` closes the Caps Lock indicator's accessibility
 //!   connection, as if the service had restarted, then looks up the text
 //!   cursor: the log shows whether it reconnected.
@@ -53,6 +56,13 @@ pub fn handle(app: &AppHandle, argv: &[String]) -> bool {
                     }
                 }
             });
+            true
+        }
+        #[cfg(target_os = "linux")]
+        ["--dev-key-click-find", png, rest @ ..] => {
+            let png = std::path::PathBuf::from(png);
+            let title = rest.first().map(|t| t.to_string());
+            std::thread::spawn(move || crate::platform::linux::key_click::dev_find(title.as_deref(), &png));
             true
         }
         #[cfg(target_os = "linux")]

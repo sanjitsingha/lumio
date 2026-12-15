@@ -24,9 +24,9 @@ pub const SUPER_SNIPPET: &str = "supersnippet";
 pub const AUTO_QUIT: &str = "autoquit";
 pub const KEY_CLICK: &str = "keyclick";
 
-/// The apps the Linux copy leaves out for now: Key Click reads windows through
-/// UI Automation, which Linux does not have (AT-SPI is its way there).
-pub const NOT_ON_LINUX_YET: &[&str] = &[KEY_CLICK];
+/// The apps the Linux copy leaves out where they cannot work: Key Click needs
+/// elementary OS's window manager (Gala) and the accessibility bus.
+pub const NOT_ON_THIS_LINUX: &[&str] = &[KEY_CLICK];
 
 /// The apps the Microsoft Store's copy leaves out. Download Any downloads yt-dlp
 /// and FFmpeg after install and mostly downloads from YouTube, which the Store's
@@ -35,11 +35,11 @@ pub const NOT_ON_LINUX_YET: &[&str] = &[KEY_CLICK];
 pub const LEFT_OUT_OF_STORE: &[&str] = &[DOWNLOAD_ANY];
 
 /// The apps this copy of Lummo leaves out: none, [`LEFT_OUT_OF_STORE`] in the
-/// Store's copy, or [`NOT_ON_LINUX_YET`] on Linux. They are nowhere: not in
+/// Store's copy, or [`NOT_ON_THIS_LINUX`] on a Linux without them. They are nowhere: not in
 /// Spotlight, Settings, Addons or the Shortcut page.
 pub fn unavailable() -> &'static [&'static str] {
     if cfg!(target_os = "linux") {
-        return NOT_ON_LINUX_YET;
+        return if crate::platform::key_click::supported() { &[] } else { NOT_ON_THIS_LINUX };
     }
     if crate::platform::from_store() { LEFT_OUT_OF_STORE } else { &[] }
 }

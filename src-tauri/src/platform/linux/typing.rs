@@ -261,6 +261,12 @@ fn press(groups: &[&[u32]]) -> Result<(), String> {
     result
 }
 
+/// Presses keys in the window in front (`&[&[SHIFT_L, F10]]` is Shift+F10),
+/// as Key Click does for things it cannot click directly.
+pub fn press_keys(groups: &[&[u32]]) -> Result<(), String> {
+    press(groups)
+}
+
 /// Backspaces over what was typed.
 pub fn erase(count: usize) -> Result<(), String> {
     press(&vec![&[BACKSPACE][..]; count])
@@ -295,6 +301,9 @@ mod tests {
         assert_eq!(key_of(0x61, 0), Some(Key::Char('a')));
         assert_eq!(key_of(0x41, 1), Some(Key::Char('A')));
         assert_eq!(key_of(0x2f, 0), Some(Key::Char('/')));
+        // the other starts a keyword can have: ; and ~ (Shift and the key under Esc)
+        assert_eq!(key_of(0x3b, 0), Some(Key::Char(';')));
+        assert_eq!(key_of(0x7e, 1), Some(Key::Char('~')));
         // é from its keysym, and from a keysym for any Unicode character
         assert_eq!(key_of(0xe9, 0), Some(Key::Char('é')));
         assert_eq!(key_of(0x0100_0905, 0), Some(Key::Char('अ')));
