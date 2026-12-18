@@ -1,9 +1,11 @@
 import { forwardRef, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { ArrowUpRight, Check, CircleAlert, Copy, RotateCcw } from "lucide-react";
 import { api } from "../../services/tauri";
 import { copyText } from "../../utils/clipboard";
 import { blocks, inline } from "../../utils/markdown";
+import { placeTip } from "../../utils/tip";
 
 /** The tallest the section gets, with its border; a longer answer scrolls. The results list makes room for it. */
 export const AI_PANEL_HEIGHT = 300;
@@ -11,18 +13,34 @@ export const AI_PANEL_HEIGHT = 300;
 const ANSWER_HEIGHT = AI_PANEL_HEIGHT - 55;
 const PICTURE_WIDTH = 128;
 const COPIED_MS = 1200;
+/** As in Quick files. */
+const TIP_DELAY_MS = 400;
+/** Keys that only change another key; they stay with the selected text. */
+const MODIFIERS = ["Control", "Meta", "Shift", "Alt", "AltGraph"];
+
+// the values the answer shows on a shaded background (Markdown code) are `data-value`: a click copies one
 
 function Line({ text }) {
   return inline(text).map((part, i) => {
     if (part.bold) return <strong key={i} className="font-semibold">{part.text}</strong>;
-    if (part.code) return <code key={i} className="rounded-[3px] bg-fill-strong px-1 font-mono text-[12px]">{part.text}</code>;
+    if (part.code) {
+      return (
+        <code key={i} data-value className="cursor-pointer rounded-[3px] bg-fill-strong px-1 font-mono text-[12px] hover:bg-separator-strong">
+          {part.text}
+        </code>
+      );
+    }
     return <span key={i}>{part.text}</span>;
   });
 }
 
 function Block({ block }) {
   if (block.type === "code") {
-    return <pre className="rounded-[4px] bg-fill px-3 py-2 font-mono text-[12px] leading-[17px] break-words whitespace-pre-wrap">{block.text}</pre>;
+    return (
+      <pre data-value className="cursor-pointer rounded-[4px] bg-fill px-3 py-2 font-mono text-[12px] leading-[17px] break-words whitespace-pre-wrap hover:bg-fill-strong">
+        {block.text}
+      </pre>
+    );
   }
   if (block.type === "list") {
     return (
@@ -82,14 +100,80 @@ function HeaderButton({ icon: Icon, label, onClick }) {
 /**
  * Quick AI, the section that opens below the results with Tab: the answer to
  * what was typed, as it is written. `ref` is the part that scrolls. A press
- * here must not take focus from the search field, which handles the keyboard.
+ * here must not take focus from the search field, which handles the keyboard,
+ * except in the answer, whose text can be selected and copied: a key pressed
+ * there goes back to the search field through `onKeyDown`.
  */
-export const AiPanel = forwardRef(function AiPanel({ answer, onRetry }, ref) {
+export const AiPanel = forwardRef(function AiPanel({ answer, onRetry, onKeyDown }, ref) {
   const [copied, setCopied] = useState(false);
   const timer = useRef(null);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // "Click to copy" or "Copied" beside the pointer over a value, else null
+  const [tip, setTip] = useState(null);
+  const tipBox = useRef(null);
+  const tipTimer = useRef(null);
+  const section = useRef(null);
+  const hovered = useRef(null);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      clearTimeout(tipTimer.current);
+    },
+    [],
+  );
 
   const openSource = () => api.openAiSource(answer.source.url).catch(() => {});
+
+  // a value while it is being written may not be whole yet
+  const valueAt = (el) => (answer.status === "done" ? (el?.closest?.("[data-value]") ?? null) : null);
+
+  const hideTip = () => {
+    clearTimeout(tipTimer.current);
+    tipTimer.current = null;
+    hovered.current = null;
+    setTip(null);
+  };
+
+  // moved by hand, as in Quick files, so that a moving pointer does not draw the answer again and again
+  const onPointer = (e) => {
+    const value = valueAt(e.target);
+    if (value !== hovered.current) hideTip();
+    if (!value) return;
+    hovered.current = value;
+    const box = tipBox.current;
+    const room = section.current?.getBoundingClientRect();
+    if (!box || !room) return;
+    const { x, y } = placeTip({ x: e.clientX, y: e.clientY }, { width: box.offsetWidth, height: box.offsetHeight }, room);
+    box.style.transform = `translate(${x}px, ${y}px)`;
+    tipTimer.current ??= setTimeout(() => setTip((shown) => shown ?? "Click to copy"), TIP_DELAY_MS);
+  };
+
+  const copyValue = async (e) => {
+    const value = valueAt(e.target);
+    // a drag that selected some of it was for selecting, not copying
+    if (!value || !window.getSelection()?.isCollapsed) return;
+    try {
+      await copyText(value.textContent);
+      clearTimeout(tipTimer.current);
+      setTip("Copied");
+    } catch {
+      // nothing was copied, so nothing says it was
+    }
+  };
+
+  const onAnswerKeyDown = (e) => {
+    if (MODIFIERS.includes(e.key)) return;
+    const key = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey) {
+      // the selected text is copied as anywhere else
+      if (key === "c" || key === "insert") return;
+      if (key === "a") {
+        e.preventDefault();
+        window.getSelection()?.selectAllChildren(e.currentTarget);
+        return;
+      }
+    }
+    onKeyDown?.(e);
+  };
 
   const copy = async () => {
     try {
@@ -104,12 +188,14 @@ export const AiPanel = forwardRef(function AiPanel({ answer, onRetry }, ref) {
 
   return (
     <motion.section
+      ref={section}
       aria-label="Quick AI"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.1 }}
-      onMouseDown={(e) => e.preventDefault()}
+      // a press in the answer starts a selection; anywhere else the search field keeps the focus
+      onMouseDown={(e) => !e.target.closest?.("[data-answer]") && e.preventDefault()}
       className="flex flex-col gap-2.5 border-t border-separator px-[14px] py-3"
     >
       <div className="flex h-5 shrink-0 items-center gap-1.5 text-[11px] text-secondary">
@@ -120,7 +206,20 @@ export const AiPanel = forwardRef(function AiPanel({ answer, onRetry }, ref) {
         {answer.status === "error" && <HeaderButton icon={RotateCcw} label="Try again" onClick={onRetry} />}
       </div>
       <div className="flex gap-4">
-        <div ref={ref} aria-live="polite" style={{ maxHeight: ANSWER_HEIGHT }} className="scroll-hidden flex min-w-0 flex-1 flex-col gap-2 text-[13px] leading-[19px] text-label">
+        <div
+          ref={ref}
+          data-answer
+          // focusable, so that the selection's Ctrl+C reaches it
+          tabIndex={-1}
+          aria-live="polite"
+          onKeyDown={onAnswerKeyDown}
+          onMouseMove={onPointer}
+          onMouseLeave={hideTip}
+          onScroll={hideTip}
+          onClick={copyValue}
+          style={{ maxHeight: ANSWER_HEIGHT }}
+          className="selectable scroll-hidden flex min-w-0 flex-1 cursor-text flex-col gap-2 text-[13px] leading-[19px] text-label outline-none"
+        >
           {answer.status === "waiting" && (
             <div className="animate-pulse text-secondary">{answer.searching ? "Searching the web…" : "Thinking…"}</div>
           )}
@@ -136,6 +235,16 @@ export const AiPanel = forwardRef(function AiPanel({ answer, onRetry }, ref) {
         </div>
         {answer.status !== "error" && <Picture key={answer.source?.url} source={answer.source} onOpen={openSource} />}
       </div>
+      {createPortal(
+        <div
+          ref={tipBox}
+          role="tooltip"
+          className={`pointer-events-none fixed top-0 left-0 z-50 rounded-[6px] border-[0.5px] border-separator-strong bg-raised px-2 py-[3px] text-[11px] leading-[16px] whitespace-nowrap text-label shadow-control transition-opacity duration-100 ${tip ? "opacity-100" : "opacity-0"}`}
+        >
+          {tip ?? "Click to copy"}
+        </div>,
+        document.body,
+      )}
     </motion.section>
   );
 });

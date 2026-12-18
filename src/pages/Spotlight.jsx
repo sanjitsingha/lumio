@@ -240,7 +240,8 @@ export default function SpotlightPage() {
   );
 
   const onKeyDown = (e) => {
-    const input = e.currentTarget;
+    // the key may come from Quick AI's answer (onAnswerKeyDown)
+    const input = inputRef.current ?? e.currentTarget;
     // with a page open inside, the search field only leads to it or closes it
     if (inside && ["Escape", "Enter", "Tab", "ArrowDown"].includes(e.key)) {
       e.preventDefault();
@@ -309,6 +310,13 @@ export default function SpotlightPage() {
         break;
       default:
     }
+  };
+
+  // a key pressed in Quick AI's answer, whose text took the focus to be selected: the search field
+  // takes it back and handles the key; a typed letter lands in the field, which has the focus by then
+  const onAnswerKeyDown = (e) => {
+    inputRef.current?.focus();
+    onKeyDown(e);
   };
 
   const hasList = sections.length > 0;
@@ -408,7 +416,7 @@ export default function SpotlightPage() {
               )}
             </AnimatePresence>
             <AnimatePresence initial={false}>
-              {answer && <AiPanel key="ai" ref={answerRef} answer={answer} onRetry={() => ask(answer.question)} />}
+              {answer && <AiPanel key="ai" ref={answerRef} answer={answer} onRetry={() => ask(answer.question)} onKeyDown={onAnswerKeyDown} />}
             </AnimatePresence>
             <AnimatePresence initial={false}>
               {inside && (
