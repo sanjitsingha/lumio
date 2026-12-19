@@ -44,6 +44,7 @@ function Block({ block }) {
       </pre>
     );
   }
+  if (block.type === "math") return <p className="pl-3 break-words">{block.text}</p>;
   if (block.type === "list") {
     return (
       <ul className="flex flex-col gap-1">

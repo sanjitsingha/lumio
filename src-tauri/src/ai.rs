@@ -510,7 +510,8 @@ fn messages(asked: &Asked) -> Value {
     let system = format!(
         "You answer questions inside a small search panel on the user's computer. Answer directly, in the language of the \
          question, in at most 120 words unless more is asked for. Use short paragraphs or a short list; Markdown bold, lists \
-         and code are shown, tables and headings are not. {news} Say so when you are not sure. Today is {date}."
+         and code are shown, tables, headings and LaTeX are not: write a formula in plain text, like E = mc². {news} Say so \
+         when you are not sure. Today is {date}."
     );
     let mut list = vec![json!({ "role": "system", "content": system })];
     if let Some(page) = &asked.page {
