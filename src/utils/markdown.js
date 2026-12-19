@@ -1,15 +1,21 @@
 // The little Markdown an answer uses, as data: it is drawn as elements, never as HTML.
 
-/** `**bold**` and `` `code` `` of one line, as `[{ text, bold?, code? }]`; links become their text. */
+/**
+ * `**bold**`, `*italic*` and `` `code` `` of one line, as `[{ text, bold?, italic?, code? }]`; links become their text.
+ * A star or underscore is italic only around words, so that `2 * 3 * 4` and `snake_case_name` stay as they are.
+ */
 export function inline(line) {
   const parts = [];
-  const pattern = /\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|\[([^\]]+)\]\([^)]*\)/g;
+  const pattern =
+    /\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|\[([^\]]+)\]\([^)]*\)|(?<![*\w])\*(?![\s*])(.+?)(?<![\s*])\*(?![*\w])|(?<!\w)_(?![\s_])(.+?)(?<![\s_])_(?!\w)/g;
   let from = 0;
   for (const match of line.matchAll(pattern)) {
     if (match.index > from) parts.push({ text: line.slice(from, match.index) });
     const bold = match[1] ?? match[2];
+    const italic = match[5] ?? match[6];
     if (bold) parts.push({ text: bold.replace(/`/g, ""), bold: true });
     else if (match[3]) parts.push({ text: match[3], code: true });
+    else if (italic) parts.push({ text: italic.replace(/`/g, ""), italic: true });
     else parts.push({ text: match[4] });
     from = match.index + match[0].length;
   }

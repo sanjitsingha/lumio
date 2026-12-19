@@ -72,4 +72,12 @@ describe("markdown", () => {
     ]);
     expect(inline("2 * 3 * 4")).toEqual([{ text: "2 * 3 * 4" }]);
   });
+
+  it("reads italics around words only", () => {
+    expect(inline("*Note: figures change.*")).toEqual([{ text: "Note: figures change.", italic: true }]);
+    expect(inline("a _very_ big **b** and *c*.")).toEqual([
+      { text: "a " }, { text: "very", italic: true }, { text: " big " }, { text: "b", bold: true }, { text: " and " }, { text: "c", italic: true }, { text: "." },
+    ]);
+    for (const plain of ["2*3*4", "2 * 3 * 4", "my_var_name", "a * b*", "*half written", "x = 5*"]) expect(inline(plain), plain).toEqual([{ text: plain }]);
+  });
 });

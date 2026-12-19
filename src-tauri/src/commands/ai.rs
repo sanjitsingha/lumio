@@ -1,7 +1,7 @@
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 
-use crate::ai::{self, AiEvent, AiProvider};
+use crate::ai::{self, AiEvent, AiProvider, Turn};
 use crate::app_state::{self, AppState};
 use crate::error::{AppError, AppResult};
 use crate::platform;
@@ -37,15 +37,16 @@ pub fn open_ai_key_page(provider: AiProvider) -> AppResult<()> {
     platform::launch::open_url(provider.key_page()).map_err(AppError::Launch)
 }
 
-/// Answers a question; the text arrives on the channel.
+/// Answers a question, a follow-up when `history` holds the conversation so far; the text arrives on the channel.
 #[tauri::command]
 pub fn ask_ai(
     app: AppHandle,
     state: State<'_, AppState>,
     question: String,
+    history: Option<Vec<Turn>>,
     on_event: Channel<AiEvent>,
 ) -> AppResult<()> {
-    ai::ask(app, state.settings().ai, &question, on_event).map_err(AppError::Invalid)
+    ai::ask(app, state.settings().ai, &question, history.unwrap_or_default(), on_event).map_err(AppError::Invalid)
 }
 
 #[tauri::command]

@@ -16,9 +16,10 @@ const ICON_SIZE = 18;
  * input's horizontal scrolling.
  * `kind` names what the selected result is ("Application"), at the right end.
  * `tab`, `{ cap = "Tab", label, open, onToggle }`, takes its place: what that key opens or closes below.
+ * `placeholder` says what the empty field is for (a follow-up to Quick AI).
  */
 export const SearchBar = forwardRef(function SearchBar(
-  { value, onChange, onKeyDown, loading, suggestion, name, icon, kind, tab },
+  { value, onChange, onKeyDown, loading, suggestion, name, icon, kind, tab, placeholder = "Search anything..." },
   ref,
 ) {
   const input = useRef(null);
@@ -79,7 +80,7 @@ export const SearchBar = forwardRef(function SearchBar(
           onKeyDown={onKeyDown}
           onSelect={syncScroll}
           onScroll={syncScroll}
-          placeholder="Search anything..."
+          placeholder={placeholder}
           spellCheck={false}
           autoComplete="off"
           autoCorrect="off"

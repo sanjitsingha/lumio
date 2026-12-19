@@ -110,13 +110,14 @@ export const api = {
   disconnectAi: (provider) => invoke("disconnect_ai", { provider }),
   openAiKeyPage: (provider) => invoke("open_ai_key_page", { provider }),
   /**
+   * `history`, `[{ question, answer }]`, is the conversation so far: the question is a follow-up.
    * `onEvent` hears `{ type: "searching" }`, `{ type: "source", source }`, `{ type: "text", text }`, then
    * `{ type: "done" }` or `{ type: "error", message }`; a source may also come last.
    */
-  askAi: (question, onEvent) => {
+  askAi: (question, history, onEvent) => {
     const channel = new Channel();
     channel.onmessage = onEvent;
-    return invoke("ask_ai", { question, onEvent: channel });
+    return invoke("ask_ai", { question, history, onEvent: channel });
   },
   cancelAi: () => invoke("cancel_ai"),
   openAiSource: (url) => invoke("open_ai_source", { url }),

@@ -58,8 +58,8 @@ export default function SpotlightPage() {
   // a page of one of Lummo's apps, open in place of the results: its result id
   const [inside, setInside] = useState(null);
   const quickRef = useRef(null);
-  // the answer below the results, opened with Tab on a search that goes to the web
-  const { answer, ask, close: closeAi } = useQuickAi();
+  // the conversation below the results, opened with Tab on a search that goes to the web
+  const { chat, ask, followUp, retry, close: closeAi } = useQuickAi();
   const answerRef = useRef(null);
   // the saved exchange rates; conversions never go to the network
   const [rates, setRates] = useState(null);
@@ -180,12 +180,15 @@ export default function SpotlightPage() {
     return recent.length && !quickOpen ? [{ id: "recent", title: "Recent", results: recent }] : [];
   }, [query, shown, recent, calc, conversion, related, quickOpen]);
   // Quick AI's answer takes the place of the web search
-  const asking = Boolean(answer);
+  const asking = Boolean(chat);
+  // once the search field no longer holds the question just asked, it holds the next one:
+  // the results go, and Enter asks it
+  const chatting = asking && (chat.length > 1 || query.trim() !== chat[0].question);
   const sections = useMemo(() => {
     // a page opened inside takes the place of everything
-    if (inside) return [];
+    if (inside || chatting) return [];
     return asking ? withoutWeb(allSections) : allSections;
-  }, [asking, allSections, inside]);
+  }, [asking, chatting, allSections, inside]);
   const items = useMemo(() => flatten(sections, expanded), [sections, expanded]);
 
   // new results start at the first item, showing its actions if it is an app
@@ -210,8 +213,23 @@ export default function SpotlightPage() {
   // Tab asks Quick AI where Enter would search the web
   const aiOffered =
     aiCount > 0 &&
-    (Boolean(answer) || offersAi(query, { top: items[0]?.result, answered: Boolean(calc || conversion), noResults }));
-  const toggleAi = () => (answer ? closeAi() : ask(query.trim()));
+    (asking || offersAi(query, { top: items[0]?.result, answered: Boolean(calc || conversion), noResults }));
+  const toggleAi = () => {
+    if (asking) {
+      closeAi();
+      return;
+    }
+    ask(query.trim());
+    // what is typed next replaces the question: it is the follow-up
+    requestAnimationFrame(() => inputRef.current?.select());
+  };
+  // the field's text, asked as the conversation's next question; the field is ready for the one after
+  const draft = chatting ? query.trim() : "";
+  const askFollowUp = () => {
+    if (!draft) return;
+    followUp(draft);
+    setQuery("");
+  };
 
   const open = useCallback(
     async (result, mode) => {
@@ -265,25 +283,29 @@ export default function SpotlightPage() {
       case "Tab":
         e.preventDefault();
         // while searching, Tab keeps moving between the result sections, unless it asks Quick AI
-        if (hasQuickFiles && !query.trim() && !e.shiftKey) setQuickOpen((isOpen) => !isOpen);
+        if (chatting) {
+          if (!e.shiftKey) askFollowUp();
+        } else if (hasQuickFiles && !query.trim() && !e.shiftKey) setQuickOpen((isOpen) => !isOpen);
         else if (aiOffered && !e.shiftKey) toggleAi();
         else select(jumpSection(items, selected, e.shiftKey ? -1 : 1));
         break;
       case "PageDown":
       case "PageUp":
-        if (answer) {
+        if (asking) {
           e.preventDefault();
           answerRef.current?.scrollBy({ top: e.key === "PageDown" ? ANSWER_SCROLL : -ANSWER_SCROLL, behavior: "smooth" });
         }
         break;
       case "Enter":
         e.preventDefault();
-        if (quickOpen) quickRef.current?.copy();
+        if (chatting) askFollowUp();
+        else if (quickOpen) quickRef.current?.copy();
         else open(current, e.ctrlKey || e.metaKey || e.altKey ? "reveal" : "open");
         break;
       case "Escape":
         e.preventDefault();
-        if (answer) closeAi();
+        // the conversation ends; a follow-up still being typed is searched for
+        if (asking) closeAi();
         else if (quickOpen) setQuickOpen(false);
         else api.hideSpotlight();
         break;
@@ -292,9 +314,9 @@ export default function SpotlightPage() {
         // a completion is put in after the text; a whole name replaces it
         const accepted = suggested && suggested.length > query.length ? suggested : named;
         const atEnd = input.selectionStart === query.length && input.selectionEnd === query.length;
-        if (accepted && atEnd) {
+        // nothing is suggested to Quick AI
+        if (accepted && atEnd && !asking) {
           e.preventDefault();
-          closeAi();
           setQuery(accepted);
         }
         break;
@@ -303,7 +325,6 @@ export default function SpotlightPage() {
         if ((e.ctrlKey || e.altKey) && input.selectionStart === input.selectionEnd) {
           e.preventDefault();
           const next = deletePreviousSegment(query, input.selectionStart ?? query.length);
-          closeAi();
           setQuery(next.value);
           requestAnimationFrame(() => input.setSelectionRange(next.caret, next.caret));
         }
@@ -321,12 +342,13 @@ export default function SpotlightPage() {
 
   const hasList = sections.length > 0;
   // results, recent items, "no results" or an error below the search field
-  const hasBody = Boolean(hasList || noResults || error || launchError);
+  const hasBody = Boolean(hasList || noResults || (error && !chatting) || launchError);
   // what the selected result is, at the right of the search field while searching
   const kind = query.trim() ? kindLabel(items[selected]) : null;
   // what Tab opens below, at the right of the search field; Esc closes the answer again
   let tab = null;
   if (inside) tab = { cap: "Esc", label: "to close", open: true, onToggle: () => setInside(null) };
+  else if (draft) tab = { cap: "Enter", label: "to ask", open: true, onToggle: askFollowUp };
   else if (asking) tab = { cap: "Esc", label: "to close", open: true, onToggle: closeAi };
   else if (aiOffered) tab = { label: "Quick AI", open: false, onToggle: toggleAi };
   else if (hasQuickFiles && !query.trim()) tab = { label: "Quick files", open: quickOpen, onToggle: () => setQuickOpen((isOpen) => !isOpen) };
@@ -361,18 +383,18 @@ export default function SpotlightPage() {
               onChange={(v) => {
                 setQuery(v);
                 setLaunchError(null);
-                // the answer belongs to what was typed
-                closeAi();
+                // with Quick AI open, what is typed is the next question
                 setInside(null);
                 if (v.trim()) setQuickOpen(false);
               }}
               onKeyDown={onKeyDown}
-              loading={loading}
-              suggestion={inside ? null : suggested}
-              name={named}
-              icon={suggestedIcon}
+              loading={loading && !chatting}
+              suggestion={inside || asking ? null : suggested}
+              name={asking ? null : named}
+              icon={asking ? null : suggestedIcon}
               kind={kind}
               tab={tab}
+              placeholder={chatting ? "Ask a follow-up…" : undefined}
             />
             <AnimatePresence initial={false}>
               {hasBody && (
@@ -391,7 +413,7 @@ export default function SpotlightPage() {
                       selected={selected}
                       onSelect={setSelected}
                       onOpen={open}
-                      reserve={answer ? AI_PANEL_RESERVE : 0}
+                      reserve={asking ? AI_PANEL_RESERVE : 0}
                     />
                   )}
                   {noResults && (
@@ -416,7 +438,7 @@ export default function SpotlightPage() {
               )}
             </AnimatePresence>
             <AnimatePresence initial={false}>
-              {answer && <AiPanel key="ai" ref={answerRef} answer={answer} onRetry={() => ask(answer.question)} onKeyDown={onAnswerKeyDown} />}
+              {chat && <AiPanel key="ai" ref={answerRef} chat={chat} showQuestions={chatting} onRetry={retry} onKeyDown={onAnswerKeyDown} />}
             </AnimatePresence>
             <AnimatePresence initial={false}>
               {inside && (
